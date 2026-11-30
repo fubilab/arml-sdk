@@ -366,10 +366,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: ARMLCore::ARML.Interaction.HandGrabber
   tracker: {fileID: 0}
   settings:
-    grabGestures: 09000000
+    grabGestures: 08000000
     holdOnLossSeconds: 1
-    matchAngle: 25
-    reacquireAngle: 40
+    matchAngle: 15
+    reacquireAngle: 25
     releaseConfirmResults: 2
   grabPointOverrides: []
   pickRadius: 0.03
@@ -556,7 +556,7 @@ MonoBehaviour:
   LandmarkModelFile: hand_landmark_full_sh4.blob
   HandTrackingUseDepth: 0
   HandTrackingIrProjectorIntensity: 0
-  HandTrackingMaxHands: 2
+  HandTrackingMaxHands: 1
   HandTrackingColorFps: 15
   RestartOnStallSeconds: 1
   MaxStallRestarts: 3
