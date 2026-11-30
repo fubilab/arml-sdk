@@ -13,8 +13,15 @@ namespace ARML.Interaction
         /// <summary>A new hand tracking result arrived for this hand this frame</summary>
         public bool NewResult;
 
-        /// <summary>Stable gesture of the hand</summary>
+        /// <summary>Stable gesture of the hand (informational; the session decides on <see cref="RawGesture"/>)</summary>
         public HandGesture Gesture;
+
+        /// <summary>
+        /// Gesture of the latest result. The session decides on it, not on the stable gesture: HandTracker restarts the
+        /// stable gesture at None whenever it finds a hand again (after a loss or a left/right label flip) and needs a few
+        /// results to confirm it, which would drop the object. The release confirmation count debounces it instead.
+        /// </summary>
+        public HandGesture RawGesture;
 
         /// <summary>Normalized direction from the hand camera to the hand's grab point</summary>
         public Vector3 RayDirection;
@@ -30,10 +37,10 @@ namespace ARML.Interaction
         public float holdOnLossSeconds = 1f;
 
         [Tooltip("Max angle (degrees) between the hand's last ray and a hand's ray to keep following it.")]
-        public float matchAngle = 25f;
+        public float matchAngle = 15f;
 
         [Tooltip("Max angle (degrees) to pick the hand up again after it was lost (it may have moved).")]
-        public float reacquireAngle = 40f;
+        public float reacquireAngle = 25f;
 
         [Tooltip("The grab gesture must be gone for this many hand tracking results in a row to release.")]
         public int releaseConfirmResults = 2;
@@ -116,7 +123,7 @@ namespace ARML.Interaction
 
             HandObservation hand = hands[index];
             LastRayDirection = hand.RayDirection;
-            if (_settings.IsGrabGesture(hand.Gesture))
+            if (_settings.IsGrabGesture(hand.RawGesture))
             {
                 _releaseCount = 0;
                 State = GrabSessionState.Holding;

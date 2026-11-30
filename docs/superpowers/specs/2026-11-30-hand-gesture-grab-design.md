@@ -65,8 +65,11 @@ just continues the session.
 the new target (same `t` and offset); a hand that comes back without it releases. When the time runs out, release
 in place. Matching after a loss uses a wider angle than during tracking, because the hand may have moved.
 
-**Release.** The grab gesture must be gone (`Gesture` not in `grabGestures`) for `releaseConfirmResults` results in a row (default 2) on
-top of HandTracker's gesture confirmation (and the pinch hysteresis for Pinch). `None` (unknown pose) counts as gone too, but a short flicker to another gesture is covered by the confirmation count.
+**Release.** Decided on the *raw* gesture of each result (`RawGesture` not in `grabGestures`) for
+`releaseConfirmResults` results in a row (default 2), not on the stable gesture: HandTracker restarts the stable gesture
+at None whenever it finds a hand again (after a loss or a label flip) and needs 3 results to confirm it, which would drop
+the object exactly when the hold-on-loss and label-flip handling should keep it. The confirmation count debounces the
+raw gesture; Pinch also has its own hysteresis. (Changed after the final review.)
 
 **Components.**
 - `HandGrabber` (new, `Scripts/Interaction/Grabbing/`): the session logic above; one grab at a time; inspector settings
@@ -79,7 +82,7 @@ top of HandTracker's gesture confirmation (and the pinch hysteresis for Pinch). 
 
 ## Left to the builder
 
-- Exact defaults for match angles and pick radius (start ~10 deg tracking / ~20 deg after loss; tune on the ARML).
+- Exact defaults for match angles and pick radius (defaults 15 deg tracking / 25 deg after loss (two hands 30 cm apart at 50 cm are ~33 deg apart); tune on the ARML).
 - Null-safety in `Grabbable` paths that assume an `InteractionTimer` or layers ("Grabbed"/"Grabbable") exist.
 - Whether `HandGrabber` reads hands from the `Updated` event or polls in `Update` (event preferred: new data only).
 

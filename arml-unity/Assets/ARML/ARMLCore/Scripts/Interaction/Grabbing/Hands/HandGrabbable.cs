@@ -41,6 +41,9 @@ namespace ARML.Interaction
 
         public override void Grab()
         {
+            // A gaze grab (CameraGrabber) may be running its dwell timer on this object: stop it, or it would grab
+            // the object a second time when it finishes
+            if (attemptingToGrab && iTimer != null) iTimer.CancelInteraction();
             rb.isKinematic = true;
             _target = rb.position;
             _hasTarget = true;

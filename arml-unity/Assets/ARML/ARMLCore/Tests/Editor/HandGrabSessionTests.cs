@@ -14,7 +14,12 @@ namespace ARML.Tests.Interaction
         private static Vector3 Rot(float degrees) => Quaternion.Euler(0f, degrees, 0f) * Fwd;
 
         private static HandObservation Obs(Vector3 dir, HandGesture gesture, bool newResult = true) =>
-            new HandObservation { Tracked = true, NewResult = newResult, Gesture = gesture, RayDirection = dir };
+            new HandObservation { Tracked = true, NewResult = newResult, Gesture = gesture, RawGesture = gesture, RayDirection = dir };
+
+        // What HandTracker reports for a hand it just found again: the stable gesture restarts at None and needs
+        // gestureConfirmResults results, while the raw gesture is right from the first result
+        private static HandObservation Fresh(Vector3 dir, HandGesture raw) =>
+            new HandObservation { Tracked = true, NewResult = true, Gesture = HandGesture.None, RawGesture = raw, RayDirection = dir };
 
         private static List<HandObservation> Hands(params HandObservation[] hands) => new List<HandObservation>(hands);
 
@@ -49,7 +54,7 @@ namespace ARML.Tests.Interaction
             var s = Started();
             Assert.AreEqual(GrabStep.Wait, s.Step(Hands(Untracked, Untracked), 0.1f));
             Assert.AreEqual(GrabSessionState.WaitingForHand, s.State);
-            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Rot(30f), HandGesture.Pinch)), 0.6f));
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Rot(20f), HandGesture.Pinch)), 0.6f));
             Assert.AreEqual(GrabSessionState.Holding, s.State);
         }
 
@@ -131,6 +136,44 @@ namespace ARML.Tests.Interaction
             Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.Fist)), 0.1f));
             s.Step(Hands(Obs(Fwd, HandGesture.Pinch)), 0.2f);
             Assert.AreEqual(GrabStep.Release, s.Step(Hands(Obs(Fwd, HandGesture.Pinch)), 0.3f));
+        }
+
+        [Test]
+        public void Reacquired_StableNoneRawPinch_Resumes()
+        {
+            var s = Started();
+            s.Step(Hands(Untracked), 0.1f);
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Fresh(Fwd, HandGesture.Pinch)), 0.6f));
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Fresh(Fwd, HandGesture.Pinch)), 0.7f));
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Fresh(Fwd, HandGesture.Pinch)), 0.8f));
+        }
+
+        [Test]
+        public void LabelFlip_FreshPoseStableNone_KeepsHolding()
+        {
+            var s = Started();
+            s.Step(Hands(Obs(Fwd, HandGesture.Pinch), Untracked), 0.1f);
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Untracked, Fresh(Fwd, HandGesture.Pinch)), 0.2f));
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Untracked, Fresh(Fwd, HandGesture.Pinch)), 0.3f));
+            Assert.AreEqual(1, s.HandIndex);
+        }
+
+        [Test]
+        public void OpenRawWhileStableStillPinch_ReleasesAfterConfirm()
+        {
+            var s = Started();
+            var open = new HandObservation { Tracked = true, NewResult = true, Gesture = HandGesture.Pinch, RawGesture = HandGesture.Five, RayDirection = Fwd };
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(open), 0.1f));
+            Assert.AreEqual(GrabStep.Release, s.Step(Hands(open), 0.2f));
+        }
+
+        [Test]
+        public void OtherHandThirtyDegreesAway_DoesNotStealDuringWait()
+        {
+            var s = Started();
+            s.Step(Hands(Untracked, Untracked), 0.1f);
+            Assert.AreEqual(GrabStep.Wait, s.Step(Hands(Untracked, Obs(Rot(30f), HandGesture.Pinch)), 0.5f));
+            Assert.AreEqual(GrabStep.Release, s.Step(Hands(Untracked, Obs(Rot(30f), HandGesture.Pinch)), 1.2f));
         }
 
         [Test]

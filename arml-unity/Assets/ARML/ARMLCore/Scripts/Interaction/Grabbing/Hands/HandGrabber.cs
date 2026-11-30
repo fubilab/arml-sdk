@@ -66,12 +66,16 @@ namespace ARML.Interaction
                 _lastUpdate[i] = _poses[i].LastUpdateTime;
             }
 
-            // The object was taken away by something else (placed on a PlacementTarget, disabled, ...)
-            if (Held != null && (Held.state != Grabbable.GrabbableState.GRABBED || !Held.isActiveAndEnabled))
+            // The object was taken away by something else (placed on a PlacementTarget) or disabled
+            if (Held != null && Held.state != Grabbable.GrabbableState.GRABBED)
             {
                 Held.SetHandVisual(HandGrabVisual.Idle);
                 Held = null;
                 _session.Cancel();
+            }
+            else if (Held != null && !Held.isActiveAndEnabled)
+            {
+                ReleaseHeld();
             }
 
             float now = Time.unscaledTime;
@@ -126,7 +130,10 @@ namespace ARML.Interaction
             for (int i = 0; i < _poses.Length; i++)
             {
                 TrackedHandPose pose = _poses[i];
-                var observation = new HandObservation { Tracked = pose.Tracked, NewResult = _newResult[i], Gesture = pose.Gesture };
+                var observation = new HandObservation
+                {
+                    Tracked = pose.Tracked, NewResult = _newResult[i], Gesture = pose.Gesture, RawGesture = pose.RawGesture
+                };
                 if (pose.Tracked)
                 {
                     // Always aim with the gesture the grab started with, so a gesture flicker does not move the object
@@ -158,11 +165,12 @@ namespace ARML.Interaction
         {
             ClearHover();
             Held = target;
-            _anchor = GrabAnchor.Create(origin, cameraRotation, point, target.transform.position);
+            // the Rigidbody (on the model) is what moves, not necessarily the root transform
+            _anchor = GrabAnchor.Create(origin, cameraRotation, point, target.rb.position);
             _session.Begin((point - origin).normalized, gesture, now);
             target.Grab();
             target.SetHandVisual(HandGrabVisual.Grabbed);
-            foreach (GrabArming<HandGrabbable> arming in _arming) arming.Reset();
+            foreach (GrabArming<HandGrabbable> arming in _arming) arming.Reset(blockUntilOpen: true);
         }
 
         private void ReleaseHeld()
@@ -170,7 +178,7 @@ namespace ARML.Interaction
             HandGrabbable released = Held;
             Held = null;
             _session.Cancel();
-            foreach (GrabArming<HandGrabbable> arming in _arming) arming.Reset();
+            foreach (GrabArming<HandGrabbable> arming in _arming) arming.Reset(blockUntilOpen: true);
             if (released == null) return;
             if (released.state == Grabbable.GrabbableState.GRABBED) released.Release();
             released.SetHandVisual(HandGrabVisual.Idle);

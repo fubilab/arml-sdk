@@ -64,5 +64,23 @@ namespace ARML.Tests.Interaction
             U(false, false, null, tracked: false);
             Assert.IsNull(U(true, true, null));
         }
+    
+        [Test]
+        public void ResetBlockingUntilOpen_StableAlreadyGrab_NoGrab()
+        {
+            _arming.Reset(blockUntilOpen: true);
+            Assert.IsNull(U(true, true, "cube"));
+            Assert.IsNull(U(true, true, "cube"));
+        }
+
+        [Test]
+        public void ResetBlockingUntilOpen_OpenThenGesture_Grabs()
+        {
+            _arming.Reset(blockUntilOpen: true);
+            U(true, true, "cube");
+            U(false, false, "cube");
+            U(true, false, "cube");
+            Assert.AreEqual("cube", U(true, true, "cube"));
+        }
     }
 }

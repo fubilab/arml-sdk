@@ -49,13 +49,17 @@ namespace ARML.Interaction
             return result;
         }
 
-        public void Reset()
+        /// <summary>
+        /// Forgets the hand's state. With blockUntilOpen, nothing is grabbed until the hand was open again (used after a
+        /// grab or release, so a hand that still holds the gesture does not grab whatever it points at).
+        /// </summary>
+        public void Reset(bool blockUntilOpen = false)
         {
             _lastOpenHover = null;
             _armed = null;
             _isArmed = false;
             _wasStable = false;
-            _consumed = false;
+            _consumed = blockUntilOpen;
         }
     }
 }
