@@ -105,8 +105,9 @@ namespace SpectacularAI.DepthAI
         public int HandTrackingColorFps = 15;
 
         [Tooltip("When hand tracking has been stalled (the camera does not answer) for this many seconds, the VIO " +
-            "session is restarted, which also restarts hand tracking. The VIO starts again from its origin. 0 = never.")]
-        public float RestartOnStallSeconds = 8f;
+            "session is restarted, which also restarts hand tracking. The VIO starts again from its origin. 0 = never. " +
+            "The plugin reports a stall after ~1 s without answers from the palm network, which then does not recover.")]
+        public float RestartOnStallSeconds = 1f;
 
         [Tooltip("Restarts in a row, without hand tracking running normally for 30 s in between, before giving up")]
         public int MaxStallRestarts = 3;

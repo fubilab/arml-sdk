@@ -65,6 +65,10 @@ namespace ARML.HandTracking
 
         public KeyCode backgroundKey = KeyCode.F4;
 
+        [Tooltip("Switches the HandTracker's PoseProvider on and off (off: fixed camera at its start pose, the VIO is " +
+            "not used to place the hands). None disables the key.")]
+        public KeyCode poseTrackingKey = KeyCode.F6;
+
         [Header("Gestures")]
         [Tooltip("Show the recognized gesture of each hand: a large readout at the bottom of the screen and a label at each hand.")]
         public bool showGestures = true;
@@ -180,6 +184,11 @@ namespace ARML.HandTracking
                 background = (ProjectionBackground)(((int)background + 1) % Enum.GetValues(typeof(ProjectionBackground)).Length);
                 Debug.Log("[HandTracking] Background: " + background);
             }
+            if (poseTrackingKey != KeyCode.None && Input.GetKeyDown(poseTrackingKey) && tracker != null && tracker.poseProvider != null)
+            {
+                tracker.poseProvider.SetPoseTracking(!tracker.poseProvider.PoseTrackingOn);
+                Debug.Log("[HandTracking] Pose tracking (PoseProvider): " + (tracker.poseProvider.PoseTrackingOn ? "on" : "off, fixed camera"));
+            }
             ApplyBackground();
             if (showCameraView) UpdateCameraView();
 
@@ -187,7 +196,8 @@ namespace ARML.HandTracking
             if (tracker != null && Time.unscaledTime - _lastLog > 2f)
             {
                 _lastLog = Time.unscaledTime;
-                Debug.Log("[HandTracking] " + Describe(false));
+                // wall clock, to line it up with the hand log of the native plugin (SAI_HAND_LOG, "wall")
+                Debug.Log("[HandTracking] " + DateTime.Now.ToString("HH:mm:ss.fff") + " " + Describe(false));
             }
         }
 
@@ -332,6 +342,10 @@ namespace ARML.HandTracking
             string sep = multiline ? "\n" : " | ";
             _text.Append("VIO: ").Append(_vioStatus)
                 .Append(" poses ").Append(Vio.CameraPoses.Count);
+            if (tracker != null && tracker.poseProvider != null && !tracker.poseProvider.PoseTrackingOn)
+            {
+                _text.Append(" (POSE TRACKING OFF: fixed camera)");
+            }
             if (tracker == null)
             {
                 return _text.Append(sep).Append("no HandTracker").ToString();
@@ -371,7 +385,7 @@ namespace ARML.HandTracking
                 .Append(", hand visual ").Append(_visualizer != null ? _visualizer.mode.ToString() : "-");
             if (multiline)
             {
-                _text.Append(sep).Append("keys: F1 text, F2 camera image, F3 hand visual, F4 background, Esc quit");
+                _text.Append(sep).Append("keys: F1 text, F2 camera image, F3 hand visual, F4 background, F5 hand mask, F6 pose tracking, Esc quit");
             }
             _text.Append(sep).Append("camera ").Append(tracker.DeviceTemperature.ToString("0")).Append(" C");
             if (tracker.ThrottleLevel > 0) _text.Append("  SLOWED DOWN (level ").Append(tracker.ThrottleLevel).Append(")");

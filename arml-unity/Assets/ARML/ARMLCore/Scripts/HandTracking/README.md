@@ -75,13 +75,30 @@ plain git like the Vosk models). `hand_landmark_lite_sh4.blob` is faster but les
 * **Finding hands.** The palm detection model only sees 128 x 128 pixels. Looking at the whole frame it misses hands
   that are not big in the image (on an ARML screenshot a hand ~30 cm from the camera was not detected at all). While
   no hand is tracked the plugin therefore looks at a different square crop of the frame at each search (center, left,
-  right, whole frame), so a hand is found within about 0.4 s at the idle search rate. Once a hand is tracked it is
+  right, whole frame), so a hand is found within about 0.8 s at the idle search rate (one search every 200 ms, kept low because every palm run risks the stall described below). Once a hand is tracked it is
   followed at full resolution. The plugin env variable `SAI_HAND_SEARCH_CROPS=0` switches this off, and
   `SAI_HAND_LOG` adds the palm and landmark scores for diagnosing a hand that is not found.
-* **Stalls.** On the ARML the camera pipeline once stopped answering in the middle of a session (the networks time
-  out, then the VIO outputs stop, with the chip at 42 C). `HandTracker.Stalled` and the overlay report it, and `Vio`
-  restarts the VIO session after `Restart On Stall Seconds` (8, 0 = never), up to `Max Stall Restarts` (3) in a row. The
-  VIO starts again from its origin, so the hand positions in the world jump back with it.
+* **Pose tracking switch.** When the VIO loses tracking, the camera object (and with it the content and the hands
+  in the world) drifts away. F6 in the debug overlay (`-handPose 0|1` on the command line) switches the
+  `PoseProvider` off: the camera goes back to its start pose and stays there, and the hands are placed relative to
+  this fixed camera without the VIO motion compensation. F6 again follows the VIO from its next output.
+* **Projected light on the hands.** On the ARML, black and gray projection do not hurt the tracking, but bright white
+  light on the hands makes the landmark model reject closed hands (fist, pinch: found in 21 % of the results instead of
+  100 %). `HandProjectionMask` projects a dark disc onto each tracked hand (hand radius + `margin`, moved ahead by the
+  tracking `latency`, kept for `holdAfterLost` after the hand is lost). It covers everything behind it, including the
+  hand visual. F5 toggles it; `HandTrackingCommandLine` adds one (off) to scenes that have none, `-handMask 1` and
+  `-handMaskMargin 0.04` switch and size it. A darker camera exposure also fixes white light, but it stops the VIO in a
+  dark scene, see the plugin README (`SAI_HAND_AE_COMPENSATION`).
+* **Stalls.** On the ARML the palm network sometimes stops running for good while the VIO and the landmark network
+  keep running. It is a hang inside the camera firmware (depthai 2.28, shipped with Spectacular AI): the inputs reach
+  the camera, the network stops taking them, and nothing shows in memory, temperature, USB or the firmware log. It
+  happens at random, more often the more the camera has to do (color camera at 30 fps about 5x more often than at 15,
+  more with landmark work), see the plugin README. It cannot be fixed here, so it is made rarer and short: 15 fps
+  color camera, one landmark thread, palm search every 200 ms while no hand is tracked, and the plugin reports a
+  stall after two network answers that are 0.5 s late (normal answers take at most ~0.15 s). `HandTracker.Stalled`
+  and the overlay show it, and `Vio` restarts the VIO session after `Restart On Stall Seconds` (1, 0 = never), up to
+  `Max Stall Restarts` (3) in a row. The VIO starts again from its origin, so the hand positions in the world jump
+  back with it.
 * **Latency.** The hand tracking runs at about 16-22 Hz with 100-160 ms from the camera exposure to the result. The
   hands are placed with the camera pose at the capture time and moved to the current camera pose, so camera motion
   during that time is compensated, but hand motion is not.

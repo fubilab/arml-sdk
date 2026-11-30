@@ -9,6 +9,8 @@ namespace ARMLCore.Editor
     /// Batch mode build of the hand tracking example scene (Assets/ARML/Examples/HandTracking) as a standalone
     /// player, for testing:
     /// Unity -batchmode -nographics -quit -projectPath ... -executeMethod ARMLCore.Editor.HandTrackingExample.BuildPlayer -buildOutput path\app.exe
+    /// For the ARML add -buildPlatform linux (and -buildTarget Linux64 so that the Editor starts on that platform) with
+    /// -buildOutput "path/hand tracking scene.x86_64".
     /// </summary>
     public static class HandTrackingExample
     {
@@ -18,12 +20,13 @@ namespace ARMLCore.Editor
         {
             string output = GetArgument("-buildOutput");
             if (string.IsNullOrEmpty(output)) throw new ArgumentException("-buildOutput <path to .exe> is required");
+            bool linux = string.Equals(GetArgument("-buildPlatform"), "linux", StringComparison.OrdinalIgnoreCase);
 
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { ScenePath },
                 locationPathName = output,
-                target = BuildTarget.StandaloneWindows64,
+                target = linux ? BuildTarget.StandaloneLinux64 : BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None
             };
             BuildReport report = BuildPipeline.BuildPlayer(options);

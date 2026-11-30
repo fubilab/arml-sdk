@@ -14,7 +14,11 @@ namespace ARML.HandTracking
     ///   -handBackground default|black|gray|white|red|green|blue
     ///   -handLabels 0|1                   gesture label above each hand
     ///   -handText 0|1                     the text of the overlay
-    /// Runs before the Vio component starts its session.
+    ///   -handMask 0|1                     project darkness onto the hands (HandProjectionMask, F5 toggles it)
+    ///   -handMaskMargin meters            margin of the mask around the hand
+    ///   -handPose 0|1                     PoseProvider follows the VIO (1) or the camera stays fixed (0), F6 toggles it
+    /// Runs before the Vio component starts its session. Adds a HandProjectionMask (off) when the scene has none, so
+    /// that F5 works in every scene with this component.
     /// </summary>
     [DefaultExecutionOrder(-1000)]
     public class HandTrackingCommandLine : MonoBehaviour
@@ -26,6 +30,13 @@ namespace ARML.HandTracking
         private void Awake()
         {
             HandSkeletonVisualizer visualizer = FindFirstObjectByType<HandSkeletonVisualizer>();
+            HandProjectionMask mask = FindFirstObjectByType<HandProjectionMask>();
+            if (mask == null)
+            {
+                mask = gameObject.AddComponent<HandProjectionMask>();
+                mask.tracker = tracker;
+                mask.maskOn = false;
+            }
             string[] args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {
@@ -71,6 +82,15 @@ namespace ARML.HandTracking
                         break;
                     case "-handText":
                         if (overlay != null) overlay.visible = value != "0";
+                        break;
+                    case "-handPose":
+                        if (tracker != null && tracker.poseProvider != null) tracker.poseProvider.PoseTrackingOn = value != "0";
+                        break;
+                    case "-handMask":
+                        mask.maskOn = value != "0";
+                        break;
+                    case "-handMaskMargin":
+                        mask.margin = float.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
                         break;
                 }
             }

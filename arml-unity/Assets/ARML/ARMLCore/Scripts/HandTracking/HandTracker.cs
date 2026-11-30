@@ -309,8 +309,11 @@ namespace ARML.HandTracking
             if (cam == null) return;
 
             // Camera motion between the capture of the image and now, in Unity camera coordinates
+            // (not while the PoseProvider is switched off: then the camera is treated as fixed and the VIO, which may
+            // be lost, is not used at all)
             Matrix4x4 frameToNow = Matrix4x4.identity;
-            if (Vio.CameraPoses.TryGet(frame.Timestamp, out Matrix4x4 cameraAtFrame) &&
+            bool poseTracking = poseProvider == null || poseProvider.PoseTrackingOn;
+            if (poseTracking && Vio.CameraPoses.TryGet(frame.Timestamp, out Matrix4x4 cameraAtFrame) &&
                 Vio.CameraPoses.TryGetLatest(out _, out Matrix4x4 cameraNow))
             {
                 frameToNow = cameraNow.inverse * cameraAtFrame;

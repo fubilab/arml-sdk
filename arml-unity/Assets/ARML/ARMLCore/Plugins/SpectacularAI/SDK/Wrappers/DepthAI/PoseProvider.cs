@@ -40,7 +40,15 @@ namespace SpectacularAI.DepthAI
         public Vector3 rotationOffset;
 
         public bool ReadLauncherSettings;
-        
+
+        [Tooltip("When off, neither the VIO nor the BNO move this object: it stays at its start pose (fixed camera). " +
+            "Useful when the VIO loses tracking and the content (and the tracked hands) drift away. " +
+            "Switch it at runtime with SetPoseTracking.")]
+        public bool PoseTrackingOn = true;
+
+        private Vector3 _startLocalPosition;
+        private UnityEngine.Quaternion _startLocalRotation;
+
         private SettingsConfiguration launcherSettings;
 
         // Pose reset, pose = target->world * (pose_t0.inverse * pose_t1) = _origin * pose_t1
@@ -52,6 +60,34 @@ namespace SpectacularAI.DepthAI
         private Vector3 _prevSmoothedPosition;
         private UnityEngine.Quaternion _prevSmoothedOrientation;
         
+        private void Awake()
+        {
+            _startLocalPosition = transform.localPosition;
+            _startLocalRotation = transform.localRotation;
+        }
+
+        /// <summary>
+        /// Turns following the VIO/BNO pose on or off. Off puts the object back to its start pose and keeps it there
+        /// (with the rotation offset, as for an identity VIO pose); on follows the tracking again from the next output.
+        /// </summary>
+        public void SetPoseTracking(bool on)
+        {
+            if (PoseTrackingOn == on) return;
+            PoseTrackingOn = on;
+            if (!on)
+            {
+                transform.localPosition = _startLocalPosition;
+                transform.localRotation = UseOrientationFromBNO
+                    ? _startLocalRotation
+                    : _startLocalRotation * UnityEngine.Quaternion.Euler(rotationOffset);
+            }
+            else
+            {
+                // start the smoothing again from the next VIO output
+                _prevTrackingStatus = TrackingStatus.INIT;
+            }
+        }
+
         private void OnEnable()
         {
             if (ReadLauncherSettings)
@@ -92,6 +128,7 @@ namespace SpectacularAI.DepthAI
 
         private void Update()
         {
+            if (!PoseTrackingOn) return;
             if (UseVIO)
             {
                 UpdateVIO();

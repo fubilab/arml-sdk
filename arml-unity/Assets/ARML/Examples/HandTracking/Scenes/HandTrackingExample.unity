@@ -281,11 +281,15 @@ MonoBehaviour:
   tracker: {fileID: 351798316}
   toggleKey: 282
   visible: 1
+  quitKey: 27
   showCameraView: 1
   cameraViewToggleKey: 283
   cameraViewFit: 0
   viewCamera: {fileID: 0}
+  background: 0
+  backgroundKey: 285
   showGestures: 1
+  showHandLabels: 1
   csvPath: 
 --- !u!114 &351798315
 MonoBehaviour:
@@ -300,7 +304,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   tracker: {fileID: 351798316}
+  mode: 2
+  modeKey: 284
   jointSize: 0.012
+  dotSize: 0.01
   boneWidth: 0.004
   leftColor: {r: 1, g: 0.65, b: 0, a: 1}
   rightColor: {r: 0.1, g: 0.9, b: 0.3, a: 1}
@@ -368,7 +375,7 @@ Light:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 383430591}
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 12
   m_Type: 1
   m_Color: {r: 1, g: 1, b: 1, a: 1}
@@ -524,6 +531,8 @@ MonoBehaviour:
   HandTrackingIrProjectorIntensity: 0
   HandTrackingMaxHands: 2
   HandTrackingColorFps: 15
+  RestartOnStallSeconds: 1
+  MaxStallRestarts: 3
   autoStartSession: 1
 --- !u!4 &415760704
 Transform:
