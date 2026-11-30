@@ -1,0 +1,143 @@
+using System.Collections.Generic;
+using ARML.Interaction;
+using NUnit.Framework;
+using SpectacularAI.DepthAI;
+using UnityEngine;
+
+namespace ARML.Tests.Interaction
+{
+    public class HandGrabSessionTests
+    {
+        private static readonly Vector3 Fwd = Vector3.forward;
+        private static readonly HandObservation Untracked = new HandObservation { Tracked = false };
+
+        private static Vector3 Rot(float degrees) => Quaternion.Euler(0f, degrees, 0f) * Fwd;
+
+        private static HandObservation Obs(Vector3 dir, HandGesture gesture, bool newResult = true) =>
+            new HandObservation { Tracked = true, NewResult = newResult, Gesture = gesture, RayDirection = dir };
+
+        private static List<HandObservation> Hands(params HandObservation[] hands) => new List<HandObservation>(hands);
+
+        private static HandGrabSession Started(HandGrabSettings settings = null, HandGesture gesture = HandGesture.Pinch)
+        {
+            var session = new HandGrabSession(settings ?? new HandGrabSettings());
+            session.Begin(Fwd, gesture, 0f);
+            return session;
+        }
+
+        [Test]
+        public void LabelFlip_KeepsFollowing()
+        {
+            var s = Started();
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.Pinch), Untracked), 0.1f));
+            Assert.AreEqual(0, s.HandIndex);
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Untracked, Obs(Fwd, HandGesture.Pinch)), 0.2f));
+            Assert.AreEqual(1, s.HandIndex);
+        }
+
+        [Test]
+        public void PicksClosestHand()
+        {
+            var s = Started();
+            s.Step(Hands(Obs(Rot(20f), HandGesture.Pinch), Obs(Rot(5f), HandGesture.Pinch)), 0.1f);
+            Assert.AreEqual(1, s.HandIndex);
+        }
+
+        [Test]
+        public void ShortLoss_ThenReturn_Resumes()
+        {
+            var s = Started();
+            Assert.AreEqual(GrabStep.Wait, s.Step(Hands(Untracked, Untracked), 0.1f));
+            Assert.AreEqual(GrabSessionState.WaitingForHand, s.State);
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Rot(30f), HandGesture.Pinch)), 0.6f));
+            Assert.AreEqual(GrabSessionState.Holding, s.State);
+        }
+
+        [Test]
+        public void ReturnJustBeforeHoldLimit_Resumes()
+        {
+            var s = Started();
+            s.Step(Hands(Untracked), 0.1f);
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.Pinch)), 1.09f));
+        }
+
+        [Test]
+        public void ReturnJustAfterHoldLimit_Released()
+        {
+            var s = Started();
+            s.Step(Hands(Untracked), 0.1f);
+            Assert.AreEqual(GrabStep.Release, s.Step(Hands(Obs(Fwd, HandGesture.Pinch)), 1.11f));
+            Assert.AreEqual(GrabSessionState.Idle, s.State);
+        }
+
+        [Test]
+        public void ReturnsOpen_ReleasesAfterConfirm()
+        {
+            var s = Started();
+            s.Step(Hands(Untracked), 0.1f);
+            Assert.AreEqual(GrabStep.Wait, s.Step(Hands(Obs(Fwd, HandGesture.Five)), 0.2f));
+            Assert.AreEqual(GrabStep.Release, s.Step(Hands(Obs(Fwd, HandGesture.Five)), 0.3f));
+        }
+
+        [Test]
+        public void SingleOpenResult_DoesNotRelease()
+        {
+            var s = Started();
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.None)), 0.1f));
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.Pinch)), 0.2f));
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.None)), 0.3f));
+        }
+
+        [Test]
+        public void OpenWithoutNewResult_NotCounted()
+        {
+            var s = Started();
+            for (int i = 1; i <= 5; i++)
+            {
+                Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.None, newResult: false)), i * 0.01f));
+            }
+        }
+
+        [Test]
+        public void TwoOpenResults_Release()
+        {
+            var s = Started();
+            s.Step(Hands(Obs(Fwd, HandGesture.Five)), 0.1f);
+            Assert.AreEqual(GrabStep.Release, s.Step(Hands(Obs(Fwd, HandGesture.Five)), 0.2f));
+        }
+
+        [Test]
+        public void OtherHandFarAway_DoesNotSteal()
+        {
+            var s = Started();
+            s.Step(Hands(Untracked, Untracked), 0.1f);
+            Assert.AreEqual(GrabStep.Wait, s.Step(Hands(Untracked, Obs(Rot(90f), HandGesture.Pinch)), 0.5f));
+            Assert.AreEqual(GrabStep.Release, s.Step(Hands(Untracked, Obs(Rot(90f), HandGesture.Pinch)), 1.2f));
+        }
+
+        [Test]
+        public void GrabGesture_FixedDuringFlicker()
+        {
+            var s = Started();
+            s.Step(Hands(Obs(Fwd, HandGesture.None)), 0.1f);
+            Assert.AreEqual(HandGesture.Pinch, s.GrabGesture);
+        }
+
+        [Test]
+        public void CustomGesture_Fist_PinchCountsAsOpen()
+        {
+            var settings = new HandGrabSettings { grabGestures = new List<HandGesture> { HandGesture.Fist } };
+            var s = Started(settings, HandGesture.Fist);
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.Fist)), 0.1f));
+            s.Step(Hands(Obs(Fwd, HandGesture.Pinch)), 0.2f);
+            Assert.AreEqual(GrabStep.Release, s.Step(Hands(Obs(Fwd, HandGesture.Pinch)), 0.3f));
+        }
+
+        [Test]
+        public void Idle_StepReturnsNone()
+        {
+            var s = new HandGrabSession(new HandGrabSettings());
+            Assert.AreEqual(GrabStep.None, s.Step(Hands(Obs(Fwd, HandGesture.Pinch)), 0.1f));
+        }
+    }
+}
