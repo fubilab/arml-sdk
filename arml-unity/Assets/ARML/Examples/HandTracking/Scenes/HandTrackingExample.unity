@@ -283,7 +283,7 @@ MonoBehaviour:
   toggleKey: 282
   visible: 1
   quitKey: 27
-  showCameraView: 1
+  showCameraView: 0
   cameraViewToggleKey: 283
   cameraViewFit: 0
   viewCamera: {fileID: 0}
@@ -306,7 +306,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   tracker: {fileID: 351798316}
-  mode: 2
+  mode: 1
   modeKey: 284
   jointSize: 0.012
   dotSize: 0.01
