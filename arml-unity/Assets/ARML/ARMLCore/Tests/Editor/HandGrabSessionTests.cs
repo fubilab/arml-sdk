@@ -177,6 +177,19 @@ namespace ARML.Tests.Interaction
         }
 
         [Test]
+        public void ParseGestures_CommaListIgnoresCaseAndUnknown()
+        {
+            CollectionAssert.AreEqual(new[] { HandGesture.Peace, HandGesture.Fist },
+                HandGrabSettings.ParseGestures("peace, Fist,bogus"));
+        }
+
+        [Test]
+        public void ParseGestures_NothingValid_ReturnsEmpty()
+        {
+            CollectionAssert.IsEmpty(HandGrabSettings.ParseGestures("bogus"));
+        }
+
+        [Test]
         public void Idle_StepReturnsNone()
         {
             var s = new HandGrabSession(new HandGrabSettings());

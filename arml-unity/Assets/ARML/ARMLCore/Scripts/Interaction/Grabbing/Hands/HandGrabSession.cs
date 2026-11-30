@@ -49,6 +49,21 @@ namespace ARML.Interaction
         {
             return grabGestures != null && grabGestures.Contains(gesture);
         }
+
+        /// <summary>Parses a comma separated list of gesture names ("Peace,Fist"), ignoring case and unknown names</summary>
+        public static List<HandGesture> ParseGestures(string list)
+        {
+            var gestures = new List<HandGesture>();
+            if (string.IsNullOrEmpty(list)) return gestures;
+            foreach (string name in list.Split(','))
+            {
+                if (Enum.TryParse(name.Trim(), true, out HandGesture gesture) && Enum.IsDefined(typeof(HandGesture), gesture))
+                {
+                    gestures.Add(gesture);
+                }
+            }
+            return gestures;
+        }
     }
 
     public enum GrabSessionState { Idle, Holding, WaitingForHand }

@@ -36,6 +36,7 @@ namespace ARML.Interaction
         public GrabSessionState State { get { return _session.State; } }
 
         private HandGrabSession _session;
+        private float _lossStart;
         private GrabAnchor _anchor;
         private readonly TrackedHandPose[] _poses = new TrackedHandPose[2];
         private readonly float[] _lastUpdate = { -1f, -1f };
@@ -50,6 +51,18 @@ namespace ARML.Interaction
         {
             _session = new HandGrabSession(settings);
             if (grabbableLayers.value == 0) grabbableLayers = LayerMask.GetMask("Grabbable");
+        }
+
+        private void Start()
+        {
+            Log("grab gestures: " + string.Join(",", settings.grabGestures) + ", release after " +
+                settings.releaseConfirmResults + " results, hold " + settings.holdOnLossSeconds + " s");
+        }
+
+        // Grab events only (not per frame), for testing on the device through Player.log
+        private static void Log(string message)
+        {
+            Debug.Log("[HandGrab] " + Time.unscaledTime.ToString("F2") + " " + message);
         }
 
         private void Update()
@@ -144,17 +157,26 @@ namespace ARML.Interaction
                 _observations.Add(observation);
             }
 
+            GrabSessionState before = _session.State;
             switch (_session.Step(_observations, now))
             {
                 case GrabStep.Follow:
+                    if (before == GrabSessionState.WaitingForHand) Log("resumed after " + (now - _lossStart).ToString("F2") + " s");
                     Vector3 point = GrabPoints.Resolve(_poses[_session.HandIndex].Joints, _session.GrabGesture, grabPointOverrides);
                     if (_anchor.TryGetTarget(origin, cameraRotation, point, out Vector3 target)) Held.SetHandTarget(target);
                     Held.SetHandVisual(HandGrabVisual.Grabbed);
                     break;
                 case GrabStep.Wait:
+                    if (before == GrabSessionState.Holding)
+                    {
+                        _lossStart = now;
+                        Log("lost the hand, waiting");
+                    }
                     Held.SetHandVisual(HandGrabVisual.WaitingForHand);
                     break;
                 case GrabStep.Release:
+                    Log(before == GrabSessionState.WaitingForHand && now - _lossStart >= settings.holdOnLossSeconds
+                        ? "released: hand not back in time" : "released: grab gesture gone");
                     ReleaseHeld();
                     break;
             }
@@ -170,6 +192,7 @@ namespace ARML.Interaction
             _session.Begin((point - origin).normalized, gesture, now);
             target.Grab();
             target.SetHandVisual(HandGrabVisual.Grabbed);
+            Log("grabbed " + target.name + " with " + gesture);
             foreach (GrabArming<HandGrabbable> arming in _arming) arming.Reset(blockUntilOpen: true);
         }
 
