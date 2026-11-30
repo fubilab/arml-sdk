@@ -1,0 +1,220 @@
+using System.Collections.Generic;
+using ARML.HandTracking;
+using SpectacularAI.DepthAI;
+using UnityEngine;
+
+namespace ARML.Interaction
+{
+    /// <summary>
+    /// Grabs <see cref="HandGrabbable"/> objects with a hand gesture (Pinch by default, see
+    /// <see cref="HandGrabSettings.grabGestures"/>). An object is picked with a ray from the hand camera through the
+    /// hand's grab point, so the hand's distance to the camera does not matter, only where it is in the camera image.
+    /// While held, the object keeps its distance along that ray and follows the hand across the image. Short tracking
+    /// loss and left/right label flips do not release it (see <see cref="HandGrabSession"/>).
+    /// </summary>
+    public class HandGrabber : MonoBehaviour
+    {
+        [Tooltip("Defaults to HandTracker.Instance")]
+        public HandTracker tracker;
+
+        public HandGrabSettings settings = new HandGrabSettings();
+
+        [Tooltip("Which point of the hand aims for a gesture. Default: Pinch aims with the pinch point, other gestures " +
+            "with the palm center.")]
+        public List<GrabPointOverride> grabPointOverrides = new List<GrabPointOverride>();
+
+        [Tooltip("Radius of the sphere cast that picks objects (meters); tolerance to tracking noise.")]
+        public float pickRadius = 0.03f;
+
+        public float maxPickDistance = 5f;
+
+        [Tooltip("Layers to pick from. Defaults to the Grabbable layer.")]
+        public LayerMask grabbableLayers;
+
+        public HandGrabbable Held { get; private set; }
+
+        public GrabSessionState State { get { return _session.State; } }
+
+        private HandGrabSession _session;
+        private GrabAnchor _anchor;
+        private readonly TrackedHandPose[] _poses = new TrackedHandPose[2];
+        private readonly float[] _lastUpdate = { -1f, -1f };
+        private readonly bool[] _newResult = new bool[2];
+        private readonly HandGrabbable[] _hovered = new HandGrabbable[2];
+        private readonly GrabArming<HandGrabbable>[] _arming = { new GrabArming<HandGrabbable>(), new GrabArming<HandGrabbable>() };
+        private readonly List<HandObservation> _observations = new List<HandObservation>(2);
+        private readonly HashSet<HandGrabbable> _shownHovered = new HashSet<HandGrabbable>();
+        private readonly HashSet<HandGrabbable> _nowHovered = new HashSet<HandGrabbable>();
+
+        private void Awake()
+        {
+            _session = new HandGrabSession(settings);
+            if (grabbableLayers.value == 0) grabbableLayers = LayerMask.GetMask("Grabbable");
+        }
+
+        private void Update()
+        {
+            HandTracker t = tracker != null ? tracker : HandTracker.Instance;
+            if (t == null || t.CameraObject == null || !t.TryGetRgbCameraPosition(out Vector3 origin)) return;
+            Quaternion cameraRotation = t.CameraObject.rotation;
+
+            _poses[0] = t.Left;
+            _poses[1] = t.Right;
+            for (int i = 0; i < _poses.Length; i++)
+            {
+                _newResult[i] = _poses[i].Tracked && _poses[i].LastUpdateTime != _lastUpdate[i];
+                _lastUpdate[i] = _poses[i].LastUpdateTime;
+            }
+
+            // The object was taken away by something else (placed on a PlacementTarget, disabled, ...)
+            if (Held != null && (Held.state != Grabbable.GrabbableState.GRABBED || !Held.isActiveAndEnabled))
+            {
+                Held.SetHandVisual(HandGrabVisual.Idle);
+                Held = null;
+                _session.Cancel();
+            }
+
+            float now = Time.unscaledTime;
+            if (_session.State == GrabSessionState.Idle) UpdateIdle(origin, cameraRotation, now);
+            else UpdateHeld(origin, cameraRotation, now);
+        }
+
+        private void FixedUpdate()
+        {
+            if (Held != null && _session.State != GrabSessionState.Idle) Held.UpdateGrabbedPosition();
+        }
+
+        private void OnDisable()
+        {
+            if (Held != null) ReleaseHeld();
+            ClearHover();
+        }
+
+        private void UpdateIdle(Vector3 origin, Quaternion cameraRotation, float now)
+        {
+            for (int i = 0; i < _poses.Length; i++)
+            {
+                TrackedHandPose pose = _poses[i];
+                _hovered[i] = null;
+                if (!pose.Tracked)
+                {
+                    _arming[i].Update(false, false, false, null);
+                    continue;
+                }
+
+                bool rawIsGrab = settings.IsGrabGesture(pose.RawGesture);
+                bool stableIsGrab = settings.IsGrabGesture(pose.Gesture);
+                HandGesture aim = rawIsGrab ? pose.RawGesture : stableIsGrab ? pose.Gesture : DefaultGrabGesture();
+                Vector3 point = GrabPoints.Resolve(pose.Joints, aim, grabPointOverrides);
+                Vector3 ray = point - origin;
+                if (ray.sqrMagnitude < 1e-8f) continue;
+
+                _hovered[i] = Pick(origin, ray.normalized);
+                HandGrabbable target = _arming[i].Update(true, rawIsGrab, stableIsGrab, _hovered[i]);
+                if (target != null && target.CanHandGrab)
+                {
+                    StartGrab(target, pose.Gesture, origin, cameraRotation, point, now);
+                    return;
+                }
+            }
+            UpdateHover();
+        }
+
+        private void UpdateHeld(Vector3 origin, Quaternion cameraRotation, float now)
+        {
+            _observations.Clear();
+            for (int i = 0; i < _poses.Length; i++)
+            {
+                TrackedHandPose pose = _poses[i];
+                var observation = new HandObservation { Tracked = pose.Tracked, NewResult = _newResult[i], Gesture = pose.Gesture };
+                if (pose.Tracked)
+                {
+                    // Always aim with the gesture the grab started with, so a gesture flicker does not move the object
+                    Vector3 ray = GrabPoints.Resolve(pose.Joints, _session.GrabGesture, grabPointOverrides) - origin;
+                    if (ray.sqrMagnitude < 1e-8f) observation.Tracked = false;
+                    else observation.RayDirection = ray.normalized;
+                }
+                _observations.Add(observation);
+            }
+
+            switch (_session.Step(_observations, now))
+            {
+                case GrabStep.Follow:
+                    Vector3 point = GrabPoints.Resolve(_poses[_session.HandIndex].Joints, _session.GrabGesture, grabPointOverrides);
+                    if (_anchor.TryGetTarget(origin, cameraRotation, point, out Vector3 target)) Held.SetHandTarget(target);
+                    Held.SetHandVisual(HandGrabVisual.Grabbed);
+                    break;
+                case GrabStep.Wait:
+                    Held.SetHandVisual(HandGrabVisual.WaitingForHand);
+                    break;
+                case GrabStep.Release:
+                    ReleaseHeld();
+                    break;
+            }
+        }
+
+        private void StartGrab(HandGrabbable target, HandGesture gesture, Vector3 origin, Quaternion cameraRotation,
+            Vector3 point, float now)
+        {
+            ClearHover();
+            Held = target;
+            _anchor = GrabAnchor.Create(origin, cameraRotation, point, target.transform.position);
+            _session.Begin((point - origin).normalized, gesture, now);
+            target.Grab();
+            target.SetHandVisual(HandGrabVisual.Grabbed);
+            foreach (GrabArming<HandGrabbable> arming in _arming) arming.Reset();
+        }
+
+        private void ReleaseHeld()
+        {
+            HandGrabbable released = Held;
+            Held = null;
+            _session.Cancel();
+            foreach (GrabArming<HandGrabbable> arming in _arming) arming.Reset();
+            if (released == null) return;
+            if (released.state == Grabbable.GrabbableState.GRABBED) released.Release();
+            released.SetHandVisual(HandGrabVisual.Idle);
+        }
+
+        private HandGrabbable Pick(Vector3 origin, Vector3 direction)
+        {
+            if (!Physics.SphereCast(origin, pickRadius, direction, out RaycastHit hit, maxPickDistance, grabbableLayers,
+                QueryTriggerInteraction.Ignore))
+            {
+                return null;
+            }
+            HandGrabbable grabbable = hit.collider.GetComponentInParent<HandGrabbable>();
+            return grabbable != null && grabbable.CanHandGrab ? grabbable : null;
+        }
+
+        private HandGesture DefaultGrabGesture()
+        {
+            return settings.grabGestures != null && settings.grabGestures.Count > 0 ? settings.grabGestures[0] : HandGesture.Pinch;
+        }
+
+        private void UpdateHover()
+        {
+            _nowHovered.Clear();
+            foreach (HandGrabbable h in _hovered)
+            {
+                if (h != null) _nowHovered.Add(h);
+            }
+            foreach (HandGrabbable h in _shownHovered)
+            {
+                if (h != null && !_nowHovered.Contains(h)) h.SetHandVisual(HandGrabVisual.Idle);
+            }
+            foreach (HandGrabbable h in _nowHovered) h.SetHandVisual(HandGrabVisual.Hovered);
+            _shownHovered.Clear();
+            _shownHovered.UnionWith(_nowHovered);
+        }
+
+        private void ClearHover()
+        {
+            foreach (HandGrabbable h in _shownHovered)
+            {
+                if (h != null && h != Held) h.SetHandVisual(HandGrabVisual.Idle);
+            }
+            _shownHovered.Clear();
+        }
+    }
+}
