@@ -299,6 +299,37 @@ namespace ARML.HandTracking
             return Camera.main != null ? Camera.main.transform : null;
         }
 
+        /// <summary>
+        /// Current world position of the RGB camera that sees the hands. Rays from it through a hand joint do not
+        /// depend on the hand's (unreliable) depth. False when there is no camera object.
+        /// </summary>
+        public bool TryGetRgbCameraPosition(out Vector3 position)
+        {
+            Transform cam = ResolveCamera();
+            if (cam == null)
+            {
+                position = default;
+                return false;
+            }
+            position = cam.TransformPoint(InverseRotationOffset() * RgbToOutput().MultiplyPoint3x4(Vector3.zero));
+            return true;
+        }
+
+        // PoseProvider adds a rotation offset to the camera object (but not in BNO mode)
+        private Quaternion InverseRotationOffset()
+        {
+            if (poseProvider != null && !poseProvider.UseOrientationFromBNO)
+            {
+                return Quaternion.Inverse(Quaternion.Euler(poseProvider.rotationOffset));
+            }
+            return Quaternion.identity;
+        }
+
+        private static Matrix4x4 RgbToOutput()
+        {
+            return Vio.RgbToOutputKnown ? Vio.RgbToOutput : Matrix4x4.identity;
+        }
+
         private void ProcessFrame(HandFrame frame)
         {
             Transform cam = ResolveCamera();
@@ -315,14 +346,8 @@ namespace ARML.HandTracking
                 frameToNow = cameraNow.inverse * cameraAtFrame;
             }
 
-            // PoseProvider adds a rotation offset to the camera object (but not in BNO mode)
-            Quaternion inverseOffset = Quaternion.identity;
-            if (poseProvider != null && !poseProvider.UseOrientationFromBNO)
-            {
-                inverseOffset = Quaternion.Inverse(Quaternion.Euler(poseProvider.rotationOffset));
-            }
-
-            Matrix4x4 rgbToOutput = Vio.RgbToOutputKnown ? Vio.RgbToOutput : Matrix4x4.identity;
+            Quaternion inverseOffset = InverseRotationOffset();
+            Matrix4x4 rgbToOutput = RgbToOutput();
 
             float now = Time.unscaledTime;
             foreach (HandData hand in frame.Hands)
