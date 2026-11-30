@@ -1,4 +1,5 @@
 using System;
+using ARML.Interaction;
 using SpectacularAI.DepthAI;
 using UnityEngine;
 
@@ -63,12 +64,7 @@ namespace ARML.HandTracking
         /// <summary>Center of the palm (average of wrist and the finger base joints)</summary>
         public Vector3 PalmCenter
         {
-            get
-            {
-                return (Joints[(int)HandJoint.Wrist] + Joints[(int)HandJoint.IndexMcp] +
-                    Joints[(int)HandJoint.MiddleMcp] + Joints[(int)HandJoint.RingMcp] +
-                    Joints[(int)HandJoint.PinkyMcp]) / 5f;
-            }
+            get { return GrabPoints.PalmCenter(Joints); }
         }
 
         /// <summary>
@@ -84,7 +80,7 @@ namespace ARML.HandTracking
         /// <summary>The point between thumb tip and index tip in world coordinates, where to grab</summary>
         public Vector3 PinchPoint
         {
-            get { return (Joints[(int)HandJoint.ThumbTip] + Joints[(int)HandJoint.IndexTip]) * 0.5f; }
+            get { return GrabPoints.PinchPoint(Joints); }
         }
 
         internal bool Pinching;
