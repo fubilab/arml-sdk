@@ -19,7 +19,9 @@ namespace ARML.HandTracking
     ///   -handMaskMargin meters            margin of the mask around the hand
     ///   -handPose 0|1                     PoseProvider follows the VIO (1) or the camera stays fixed (0), F6 toggles it
     ///   -handGrabGestures Peace,Fist      gestures that grab with the HandGrabber (default Pinch)
-    ///   -handReleaseGestures ThumbsUp     prototype: grab once, carry until one of these gestures (empty: hold to carry)
+    ///   -handGrabMode hold|release        hold the grab gesture to carry (default), or grab once and carry until a
+    ///                                     release gesture (a lost hand never releases)
+    ///   -handReleaseGestures ThumbsUp     release gestures (default ThumbsUp); also selects -handGrabMode release
     ///   -handGrabRelease N                results without the grab gesture (or with a release gesture) before releasing
     ///   -handGrabHold seconds             how long a held object waits for a lost hand
     /// Runs before the Vio component starts its session. Adds a HandProjectionMask (off) when the scene has none, so
@@ -103,11 +105,22 @@ namespace ARML.HandTracking
                             else Debug.LogWarning("[HandGrab] No known gesture in -handGrabGestures " + value);
                         }
                         break;
+                    case "-handGrabMode":
+                        if (grabber != null)
+                        {
+                            if (HandGrabSettings.TryParseMode(value, out HandGrabMode grabMode)) grabber.settings.mode = grabMode;
+                            else Debug.LogWarning("[HandGrab] Unknown -handGrabMode " + value + " (hold or release)");
+                        }
+                        break;
                     case "-handReleaseGestures":
                         if (grabber != null)
                         {
                             var gestures = HandGrabSettings.ParseGestures(value);
-                            if (gestures.Count > 0) grabber.settings.releaseGestures = gestures;
+                            if (gestures.Count > 0)
+                            {
+                                grabber.settings.releaseGestures = gestures;
+                                grabber.settings.mode = HandGrabMode.GrabAndRelease;
+                            }
                             else Debug.LogWarning("[HandGrab] No known gesture in -handReleaseGestures " + value);
                         }
                         break;

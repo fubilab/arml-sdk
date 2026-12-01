@@ -55,7 +55,7 @@ namespace ARML.Interaction
 
         private void Start()
         {
-            Log("grab gestures: " + string.Join(",", settings.grabGestures) +
+            Log("mode " + settings.mode + ", grab gestures: " + string.Join(",", settings.grabGestures) +
                 (settings.UsesReleaseGestures ? ", release gestures: " + string.Join(",", settings.releaseGestures) : "") +
                 ", release after " + settings.releaseConfirmResults + " results, hold " + settings.holdOnLossSeconds + " s");
         }

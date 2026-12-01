@@ -27,14 +27,31 @@ namespace ARML.Interaction
         public Vector3 RayDirection;
     }
 
+    /// <summary>How a hand grab starts and ends</summary>
+    public enum HandGrabMode
+    {
+        /// <summary>Hold the grab gesture to carry the object; letting go of the gesture releases it</summary>
+        HoldGesture,
+
+        /// <summary>
+        /// The grab gesture picks the object up; it then follows the hand whatever the hand does (other gestures,
+        /// short tracking losses) until a release gesture is shown. A lost hand never releases the object.
+        /// </summary>
+        GrabAndRelease
+    }
+
     [Serializable]
     public class HandGrabSettings
     {
-        [Tooltip("Holding any of these gestures grabs and carries an object; letting go of it releases.")]
+        [Tooltip("HoldGesture: hold the grab gesture to carry, let go of it to release. GrabAndRelease: the grab gesture " +
+            "picks up, the object follows the hand until a release gesture; a lost hand never releases.")]
+        public HandGrabMode mode = HandGrabMode.HoldGesture;
+
+        [Tooltip("Gestures that grab. HoldGesture mode: holding any of them carries the object.")]
         public List<HandGesture> grabGestures = new List<HandGesture> { HandGesture.Pinch };
 
-        [Tooltip("How long a held object waits for its hand when hand tracking loses it (seconds). Not used with release " +
-            "gestures: then the object waits until a hand comes back.")]
+        [Tooltip("HoldGesture mode: how long a held object waits for its hand when hand tracking loses it (seconds). " +
+            "GrabAndRelease waits until a hand comes back.")]
         public float holdOnLossSeconds = 1f;
 
         [Tooltip("Max angle (degrees) between the hand's last ray and a hand's ray to keep following it.")]
@@ -47,20 +64,28 @@ namespace ARML.Interaction
             "tracking results in a row to release.")]
         public int releaseConfirmResults = 2;
 
-        [Tooltip("Prototype: when not empty, a grab gesture picks the object up and it then follows the hand whatever the " +
-            "hand does, until one of these gestures releases it (e.g. grab Peace, release ThumbsUp). Empty: hold the grab " +
-            "gesture to carry, let go of it to release.")]
-        public List<HandGesture> releaseGestures = new List<HandGesture>();
+        [Tooltip("GrabAndRelease mode: any of these gestures releases the held object")]
+        public List<HandGesture> releaseGestures = new List<HandGesture> { HandGesture.ThumbsUp };
 
         public bool IsGrabGesture(HandGesture gesture)
         {
             return grabGestures != null && grabGestures.Contains(gesture);
         }
 
-        /// <summary>True when release gestures are set: grab once, carry until a release gesture</summary>
+        /// <summary>GrabAndRelease mode with at least one release gesture: grab once, carry until a release gesture</summary>
         public bool UsesReleaseGestures
         {
-            get { return releaseGestures != null && releaseGestures.Count > 0; }
+            get { return mode == HandGrabMode.GrabAndRelease && releaseGestures != null && releaseGestures.Count > 0; }
+        }
+
+        /// <summary>Parses "hold" / "release" or the enum names, ignoring case</summary>
+        public static bool TryParseMode(string text, out HandGrabMode mode)
+        {
+            string value = (text ?? "").Trim().ToLowerInvariant();
+            if (value == "hold" || value == "holdgesture") { mode = HandGrabMode.HoldGesture; return true; }
+            if (value == "release" || value == "grabandrelease") { mode = HandGrabMode.GrabAndRelease; return true; }
+            mode = HandGrabMode.HoldGesture;
+            return false;
         }
 
         public bool IsReleaseGesture(HandGesture gesture)

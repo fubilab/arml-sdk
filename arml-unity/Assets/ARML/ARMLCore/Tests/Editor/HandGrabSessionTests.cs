@@ -30,12 +30,39 @@ namespace ARML.Tests.Interaction
             return session;
         }
 
-        // Release-gesture mode (prototype): Peace grabs, the object follows whatever the hand does, thumbs up releases
+        // Grab-and-release mode: Peace grabs, the object follows whatever the hand does, thumbs up (default) releases
         private static HandGrabSettings PeaceThumbsUp() => new HandGrabSettings
         {
-            grabGestures = new List<HandGesture> { HandGesture.Peace },
-            releaseGestures = new List<HandGesture> { HandGesture.ThumbsUp }
+            mode = HandGrabMode.GrabAndRelease,
+            grabGestures = new List<HandGesture> { HandGesture.Peace }
         };
+
+        [Test]
+        public void GrabAndRelease_DefaultReleaseGestureIsThumbsUp()
+        {
+            var settings = new HandGrabSettings { mode = HandGrabMode.GrabAndRelease };
+            Assert.That(settings.IsReleaseGesture(HandGesture.ThumbsUp), Is.True);
+            Assert.That(settings.IsReleaseGesture(HandGesture.Five), Is.False);
+        }
+
+        [Test]
+        public void HoldMode_IsDefault_ReleaseGesturesUnused()
+        {
+            var settings = new HandGrabSettings { grabGestures = new List<HandGesture> { HandGesture.Peace } };
+            Assert.That(settings.mode, Is.EqualTo(HandGrabMode.HoldGesture));
+            var s = Started(settings, HandGesture.Peace);
+            s.Step(Hands(Obs(Fwd, HandGesture.Five)), 0.1f);
+            Assert.AreEqual(GrabStep.Release, s.Step(Hands(Obs(Fwd, HandGesture.Five)), 0.2f));
+        }
+
+        [Test]
+        public void ParseMode_AcceptsShortNames()
+        {
+            Assert.That(HandGrabSettings.TryParseMode("release", out HandGrabMode a) && a == HandGrabMode.GrabAndRelease, Is.True);
+            Assert.That(HandGrabSettings.TryParseMode("hold", out HandGrabMode b) && b == HandGrabMode.HoldGesture, Is.True);
+            Assert.That(HandGrabSettings.TryParseMode("GrabAndRelease", out HandGrabMode c) && c == HandGrabMode.GrabAndRelease, Is.True);
+            Assert.That(HandGrabSettings.TryParseMode("toss", out _), Is.False);
+        }
 
         [Test]
         public void ReleaseGestureMode_OtherGestures_KeepFollowing()

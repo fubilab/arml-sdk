@@ -56,6 +56,26 @@ Anything else is `None`. The gesture is stable: it only changes after the new ge
 `HandTracker.GestureChanged` fires when a stable gesture changes (a lost hand changes to `None`). The example scene
 shows a readout per hand at the bottom of the screen and a label at each hand (`Show Gestures` on the overlay).
 
+## Grabbing with the hands
+
+`HandGrabber` (next to the `HandTracker`) picks up `HandGrabbable` objects with a ray from the RGB camera through the
+hand, so the hand's depth does not matter: the object keeps its distance along the ray and follows the hand across the
+image. A grab gesture must start on the object. The grab follows the grabbing hand by where it is in the image, not by
+its left/right label. Two modes (`HandGrabber.settings.mode`):
+
+- **HoldGesture** (default): hold a grab gesture (`grabGestures`, e.g. Peace) to carry the object; it is released
+  when the gesture is gone for `releaseConfirmResults` (2) results, or when the hand stays lost for
+  `holdOnLossSeconds` (1 s).
+- **GrabAndRelease**: a grab gesture picks the object up; it then follows the hand whatever the hand does (other
+  gestures, relaxing the hand) until a release gesture (`releaseGestures`, default ThumbsUp) is seen for
+  `releaseConfirmResults` results. A lost hand never releases the object: it waits where it is and follows again when
+  a hand comes back, anywhere in the image. On the ARML (2026-12-01, Peace to grab, thumbs up to release) all 8 grabs
+  ended with the thumbs up and 7 hand losses of 0.1-1.3 s were carried through; in HoldGesture mode the same losses
+  dropped the object.
+
+Launch options for builds: `-handGrabMode hold|release`, `-handGrabGestures Peace`, `-handReleaseGestures ThumbsUp`
+(also selects `release`), `-handGrabRelease N`, `-handGrabHold seconds` (see `HandTrackingCommandLine`).
+
 ## Models
 
 The OpenVINO blobs live in `Assets/StreamingAssets/HandTracking` (see `NOTICE.txt` and the licence files there).
