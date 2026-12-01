@@ -205,6 +205,56 @@ namespace SpectacularAI.DepthAI
             return ExternApi.sai_depthai_session_get_hand_status(_handle, out chipTemperature, out throttleLevel, out stalled);
         }
 
+        private float[] _skeletonBuffer;
+        private long _lastSkeletonSequence = -1;
+
+        /// <summary>
+        /// Latest skeleton tracking result, when it is new since the last call. Never blocks. Null when there is no
+        /// new result, skeleton tracking is switched off or not enabled in the Configuration (EnableSkeletonTracking).
+        /// </summary>
+        public SkeletonFrame GetSkeletonFrame()
+        {
+            CheckDisposed();
+            if (_skeletonBuffer == null) _skeletonBuffer = new float[ExternApi.sai_skeleton_tracking_float_stride()];
+            int written = ExternApi.sai_depthai_session_get_skeleton_frame(
+                _handle, _lastSkeletonSequence, out long sequence, out double timestamp, out double latencyMs,
+                _skeletonBuffer, _skeletonBuffer.Length);
+            if (written <= 0) return null;
+            _lastSkeletonSequence = sequence;
+            return SkeletonFrame.Parse(sequence, timestamp, latencyMs, _skeletonBuffer, _skeletonBuffer.Length);
+        }
+
+        /// <summary>Whether the skeleton network stopped answering. False when skeleton tracking is not enabled.</summary>
+        public bool TryGetSkeletonTrackingStatus(out bool stalled)
+        {
+            CheckDisposed();
+            return ExternApi.sai_depthai_session_get_skeleton_status(_handle, out stalled);
+        }
+
+        /// <summary>
+        /// Switches the trackers (hands, skeleton) on or off while the session runs, without restarting it. A tracker
+        /// that is not enabled in the Configuration is ignored.
+        /// </summary>
+        public void SetTracking(bool handsOn, bool skeletonOn)
+        {
+            CheckDisposed();
+            ExternApi.sai_depthai_session_set_tracking(_handle, handsOn, skeletonOn);
+        }
+
+        /// <summary>
+        /// Intrinsics (fx, fy, cx, cy in pixels) and size of the color image the trackers see. False without trackers
+        /// or before the first frame.
+        /// </summary>
+        public bool TryGetColorCameraInfo(out Vector4 intrinsics, out Vector2Int imageSize)
+        {
+            CheckDisposed();
+            var k = new float[4];
+            bool ok = ExternApi.sai_depthai_session_get_color_info(_handle, k, out int width, out int height);
+            intrinsics = new Vector4(k[0], k[1], k[2], k[3]);
+            imageSize = new Vector2Int(width, height);
+            return ok && width > 0 && height > 0;
+        }
+
         private void CheckDisposed()
         {
             if (_disposed)
@@ -269,6 +319,39 @@ namespace SpectacularAI.DepthAI
             [DllImport(ApiConstants.saiNativeApi, CallingConvention = ApiConstants.saiCallingConvention)]
             [return: MarshalAs(UnmanagedType.I1)]
             public static extern bool sai_depthai_session_get_hand_info(
+                IntPtr sessionHandle,
+                [Out] float[] intrinsics,
+                out int width,
+                out int height);
+
+            [DllImport(ApiConstants.saiNativeApi, CallingConvention = ApiConstants.saiCallingConvention)]
+            public static extern void sai_depthai_session_set_tracking(
+                IntPtr sessionHandle,
+                [MarshalAs(UnmanagedType.I1)] bool handsOn,
+                [MarshalAs(UnmanagedType.I1)] bool skeletonOn);
+
+            [DllImport(ApiConstants.saiNativeApi, CallingConvention = ApiConstants.saiCallingConvention)]
+            public static extern int sai_skeleton_tracking_float_stride();
+
+            [DllImport(ApiConstants.saiNativeApi, CallingConvention = ApiConstants.saiCallingConvention)]
+            public static extern int sai_depthai_session_get_skeleton_frame(
+                IntPtr sessionHandle,
+                long afterSequence,
+                out long sequence,
+                out double deviceTimestamp,
+                out double latencyMs,
+                [Out] float[] buffer,
+                int bufferFloats);
+
+            [DllImport(ApiConstants.saiNativeApi, CallingConvention = ApiConstants.saiCallingConvention)]
+            [return: MarshalAs(UnmanagedType.I1)]
+            public static extern bool sai_depthai_session_get_skeleton_status(
+                IntPtr sessionHandle,
+                [MarshalAs(UnmanagedType.I1)] out bool stalled);
+
+            [DllImport(ApiConstants.saiNativeApi, CallingConvention = ApiConstants.saiCallingConvention)]
+            [return: MarshalAs(UnmanagedType.I1)]
+            public static extern bool sai_depthai_session_get_color_info(
                 IntPtr sessionHandle,
                 [Out] float[] intrinsics,
                 out int width,

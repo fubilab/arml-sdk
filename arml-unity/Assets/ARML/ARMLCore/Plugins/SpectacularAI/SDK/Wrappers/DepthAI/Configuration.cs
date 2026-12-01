@@ -152,5 +152,19 @@ namespace SpectacularAI.DepthAI
         /// camera cooler and the neural networks faster.
         /// </summary>
         public int HandTrackingColorFps = 0;
+
+        /// <summary>
+        /// Run skeleton tracking (MoveNet, one person) on the OAK-D next to the VIO. Requires the model (blob file, see
+        /// SkeletonTrackingModelPath). Results are read with Session.GetSkeletonFrame. HandTrackingColorFps applies
+        /// when either tracker is enabled.
+        /// </summary>
+        [MarshalAs(UnmanagedType.I1)]
+        public bool EnableSkeletonTracking = false;
+
+        /// <summary>
+        /// Path to movenet_singlepose_lightning_U8_transpose.blob
+        /// </summary>
+        [MarshalAs(UnmanagedType.LPStr)]
+        public string SkeletonTrackingModelPath = "";
     }
 }

@@ -113,13 +113,95 @@ namespace SpectacularAI.DepthAI
         [Tooltip("Restarts in a row, without hand tracking running normally for 30 s in between, before giving up")]
         public int MaxStallRestarts = 3;
 
+        [Header("Skeleton tracking")]
+        [Tooltip("Run MoveNet skeleton tracking (one person) on the OAK-D next to the VIO (see SkeletonTracker). Needs " +
+            "the model file in StreamingAssets. Also enabled by 'useSkeletonTracking' in the launcher settings.")]
+        public bool EnableSkeletonTracking = false;
+
+        [Tooltip("Folder inside StreamingAssets with the skeleton tracking model")]
+        public string SkeletonTrackingModelFolder = "SkeletonTracking";
+
+        public string SkeletonModelFile = "movenet_singlepose_lightning_U8_transpose.blob";
+
+        [Header("Tracking switches")]
+        [Tooltip("Hand tracking runs from the start (when enabled). Sections switch it with Vio.HandTrackingOn or a " +
+            "TrackingSection.")]
+        public bool HandTrackingOnAtStart = true;
+
+        [Tooltip("Skeleton tracking runs from the start (when enabled). Running hands and skeleton at the same time is " +
+            "experimental: the camera's networks may stall.")]
+        public bool SkeletonTrackingOnAtStart = true;
+
+        private static readonly TrackingSwitches Switches = new TrackingSwitches(false, false);
+        private static bool _trackingRequested;
+
+        /// <summary>
+        /// Whether hand tracking should run. Switches it while the session runs, without restarting the VIO. Only takes
+        /// effect when hand tracking is enabled (EnableHandTracking); set before the session starts, it replaces
+        /// HandTrackingOnAtStart.
+        /// </summary>
+        public static bool HandTrackingOn
+        {
+            get { return Switches.HandsRequested; }
+            set { RequestTracking(value, Switches.SkeletonRequested); }
+        }
+
+        /// <summary>Whether skeleton tracking should run, see HandTrackingOn</summary>
+        public static bool SkeletonTrackingOn
+        {
+            get { return Switches.SkeletonRequested; }
+            set { RequestTracking(Switches.HandsRequested, value); }
+        }
+
+        private static void RequestTracking(bool hands, bool skeleton)
+        {
+            _trackingRequested = true;
+            if (Switches.Set(hands, skeleton)) ApplyTrackingSwitches();
+        }
+
+        private static void ApplyTrackingSwitches()
+        {
+            if (Switches.BothOn)
+            {
+                Debug.LogWarning("[VIO] Hand and skeleton tracking both on: experimental, the camera's networks may stall.");
+            }
+            if (ActiveSession == null) return;
+            try
+            {
+                ActiveSession.SetTracking(Switches.HandsOn, Switches.SkeletonOn);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                Debug.LogError("[VIO] The native plugin cannot switch the trackers (old build).");
+            }
+        }
+
+        /// <summary>Skeleton tracking result of this frame, null when there is no new result</summary>
+        public static SkeletonFrame SkeletonOutput { get; private set; }
+
+        /// <summary>True when skeleton tracking is built into the running session</summary>
+        public static bool SkeletonTrackingActive { get; private set; }
+
+        /// <summary>True when the skeleton network stopped answering</summary>
+        public static bool SkeletonTrackingStalled { get; private set; }
+
+        /// <summary>Why skeleton tracking is not running, empty when it runs (debug overlay)</summary>
+        public static string SkeletonTrackingProblem { get; private set; } = "";
+
+        /// <summary>Intrinsics (fx, fy, cx, cy in pixels) of the color image the trackers see, see ColorImageSize</summary>
+        public static Vector4 ColorIntrinsics { get; private set; }
+
+        /// <summary>Size of the color image the trackers see, zero until known</summary>
+        public static Vector2Int ColorImageSize { get; private set; }
+
         /// <summary>
         /// Hand tracking result of this frame, null when there is no new result.
         /// </summary>
         public static HandFrame HandOutput { get; private set; }
 
         /// <summary>
-        /// History of the RGB camera pose (in Unity world coordinates) of the VIO. Only filled when hand tracking is enabled.
+        /// History of the RGB camera pose (in Unity world coordinates) of the VIO. Only filled when hand or skeleton
+        /// tracking is enabled.
         /// </summary>
         public static CameraPoseHistory CameraPoses { get; } = new CameraPoseHistory(512);
 
@@ -163,6 +245,7 @@ namespace SpectacularAI.DepthAI
         private float _nextStatusPoll;
 
         private bool _handTrackingEnabled;
+        private bool _skeletonTrackingEnabled;
 
         // stall recovery, see RestartOnStallSeconds
         private float _stalledSince = -1f;
@@ -264,6 +347,38 @@ namespace SpectacularAI.DepthAI
                 }
             }
 
+            bool useSkeletonTracking = EnableSkeletonTracking;
+            if (readLauncherSettings)
+            {
+                // the launcher can enable skeleton tracking, but never disables it when set in the scene
+                useSkeletonTracking |= SettingsConfiguration.LoadFromDisk().useSkeletonTracking;
+            }
+            SkeletonTrackingProblem = useSkeletonTracking
+                ? ""
+                : "not enabled ('Enable Skeleton Tracking' on Vio and 'useSkeletonTracking' in the launcher settings are off)";
+            if (useSkeletonTracking)
+            {
+                string modelPath = Path.Combine(Application.streamingAssetsPath, SkeletonTrackingModelFolder, SkeletonModelFile);
+                if (!File.Exists(modelPath))
+                {
+                    Debug.LogError($"[VIO] Skeleton tracking model not found ({modelPath}), skeleton tracking disabled.");
+                    SkeletonTrackingProblem = "model not found in StreamingAssets/" + SkeletonTrackingModelFolder;
+                }
+                else
+                {
+                    config.EnableSkeletonTracking = true;
+                    config.UseColor = true;
+                    config.SkeletonTrackingModelPath = modelPath;
+                    config.HandTrackingColorFps = HandTrackingColorFps;
+                    _skeletonTrackingEnabled = true;
+                    Debug.Log("[VIO] Skeleton tracking enabled.");
+                }
+            }
+            if (!_trackingRequested)
+            {
+                Switches.Set(HandTrackingOnAtStart, SkeletonTrackingOnAtStart);
+            }
+
             if (!String.IsNullOrEmpty(AprilTagPath)) 
             {
                 // override tag generation
@@ -313,7 +428,9 @@ namespace SpectacularAI.DepthAI
             {
                 Debug.Log("[VIO] Not started in the Editor (Run In Editor is off).");
                 HandTrackingProblem = "the VIO is not started in the Editor (Run In Editor is off)";
+                SkeletonTrackingProblem = HandTrackingProblem;
                 _handTrackingEnabled = false;
+                _skeletonTrackingEnabled = false;
                 return;
             }
             Debug.Log("[VIO] StartSession");
@@ -330,12 +447,19 @@ namespace SpectacularAI.DepthAI
                 _session = null;
                 _pipeline = null;
                 _handTrackingEnabled = false;
+                _skeletonTrackingEnabled = false;
                 HandTrackingProblem = "the VIO session could not start: " + e.Message;
+                SkeletonTrackingProblem = HandTrackingProblem;
                 return;
             }
             HandTrackingActive = _handTrackingEnabled;
+            SkeletonTrackingActive = _skeletonTrackingEnabled;
             ActiveSession = _session;
             CameraPoses.Clear();
+            ColorImageSize = Vector2Int.zero;
+            // the requests of the sections (or the start values) apply to the new session, also after a stall restart
+            Switches.Rebuild(_handTrackingEnabled, _skeletonTrackingEnabled);
+            if (_handTrackingEnabled || _skeletonTrackingEnabled) ApplyTrackingSwitches();
         }
 
         public void OnDisable()
@@ -355,6 +479,12 @@ namespace SpectacularAI.DepthAI
             HandTrackingStalled = false;
             HandTrackingThrottleLevel = 0;
             _handTrackingEnabled = false;
+            SkeletonOutput = null;
+            SkeletonTrackingActive = false;
+            SkeletonTrackingStalled = false;
+            SkeletonTrackingProblem = "";
+            _skeletonTrackingEnabled = false;
+            ColorImageSize = Vector2Int.zero;
             _restartPending = false;
             _stalledSince = -1f;
         }
@@ -369,6 +499,7 @@ namespace SpectacularAI.DepthAI
             }
 
             HandOutput = null;
+            SkeletonOutput = null;
 
             if (_closingOldSession)
             {
@@ -402,9 +533,9 @@ namespace SpectacularAI.DepthAI
                 return;
             }
 
-            if (_session != null && _handTrackingEnabled)
+            if (_session != null && (_handTrackingEnabled || _skeletonTrackingEnabled))
             {
-                UpdateWithHandTracking();
+                UpdateWithTracking();
             }
             else if (_session != null && _session.HasOutput())
             {
@@ -412,20 +543,33 @@ namespace SpectacularAI.DepthAI
             }
         }
 
-        private void PollHandTrackingStatus()
+        private void PollTrackingStatus()
         {
-            if (!_session.TryGetHandTrackingStatus(out float temperature, out int level, out bool stalled)) return;
-            if (stalled && !HandTrackingStalled)
+            bool handsStalled = false;
+            if (_handTrackingEnabled && _session.TryGetHandTrackingStatus(out float temperature, out int level, out handsStalled))
             {
-                Debug.LogWarning($"[VIO] Hand tracking stalled: the camera does not answer (chip temperature {temperature:0} C).");
+                if (handsStalled && !HandTrackingStalled)
+                {
+                    Debug.LogWarning($"[VIO] Hand tracking stalled: the camera does not answer (chip temperature {temperature:0} C).");
+                }
+                else if (level != HandTrackingThrottleLevel && level > 0)
+                {
+                    Debug.LogWarning($"[VIO] Camera chip at {temperature:0} C, hand tracking slowed down (level {level}).");
+                }
+                DeviceTemperature = temperature;
+                HandTrackingThrottleLevel = level;
+                HandTrackingStalled = handsStalled;
             }
-            else if (level != HandTrackingThrottleLevel && level > 0)
+            bool skeletonStalled = false;
+            if (_skeletonTrackingEnabled && _session.TryGetSkeletonTrackingStatus(out skeletonStalled))
             {
-                Debug.LogWarning($"[VIO] Camera chip at {temperature:0} C, hand tracking slowed down (level {level}).");
+                if (skeletonStalled && !SkeletonTrackingStalled)
+                {
+                    Debug.LogWarning("[VIO] Skeleton tracking stalled: the camera does not answer.");
+                }
+                SkeletonTrackingStalled = skeletonStalled;
             }
-            DeviceTemperature = temperature;
-            HandTrackingThrottleLevel = level;
-            HandTrackingStalled = stalled;
+            bool stalled = handsStalled || skeletonStalled;
 
             if (stalled)
             {
@@ -457,7 +601,8 @@ namespace SpectacularAI.DepthAI
         private void RestartAfterStall()
         {
             _stallRestarts++;
-            Debug.LogWarning($"[VIO] Hand tracking has been stalled for {RestartOnStallSeconds:0} s, restarting the VIO session " +
+            string which = SkeletonTrackingStalled && !HandTrackingStalled ? "Skeleton" : "Hand";
+            Debug.LogWarning($"[VIO] {which} tracking has been stalled for {RestartOnStallSeconds:0} s, restarting the VIO session " +
                 $"({_stallRestarts}/{MaxStallRestarts}). The VIO starts again from its origin.");
             Pipeline oldPipeline = _pipeline;
             Session oldSession = _session;
@@ -473,8 +618,12 @@ namespace SpectacularAI.DepthAI
             HandTrackingActive = false;
             HandTrackingStalled = false;
             HandTrackingThrottleLevel = 0;
+            SkeletonOutput = null;
+            SkeletonTrackingActive = false;
+            SkeletonTrackingStalled = false;
             RgbToOutputKnown = false;
             _handTrackingEnabled = false;
+            _skeletonTrackingEnabled = false;
             _stalledSince = -1f;
             _healthySince = -1f;
             HandTrackingProblem = "restarting after a stall";
@@ -494,9 +643,9 @@ namespace SpectacularAI.DepthAI
             closer.Start();
         }
 
-        // With hand tracking all VIO outputs are consumed every frame: the camera pose of every output is needed to
-        // find the pose at the capture time of the hand tracking frames. Output is the newest one.
-        private void UpdateWithHandTracking()
+        // With hand or skeleton tracking all VIO outputs are consumed every frame: the camera pose of every output is
+        // needed to find the pose at the capture time of the tracking frames. Output is the newest one.
+        private void UpdateWithTracking()
         {
             VioOutput latest = null;
             while (_session.HasOutput())
@@ -521,19 +670,29 @@ namespace SpectacularAI.DepthAI
 
             try
             {
-                HandOutput = _session.GetHandFrame();
+                if (_handTrackingEnabled) HandOutput = _session.GetHandFrame();
+                if (_skeletonTrackingEnabled) SkeletonOutput = _session.GetSkeletonFrame();
+                if (ColorImageSize == Vector2Int.zero && _session.TryGetColorCameraInfo(out Vector4 k, out Vector2Int size))
+                {
+                    ColorIntrinsics = k;
+                    ColorImageSize = size;
+                }
                 if (Time.unscaledTime >= _nextStatusPoll)
                 {
                     _nextStatusPoll = Time.unscaledTime + 1f;
-                    PollHandTrackingStatus();
+                    PollTrackingStatus();
                 }
             }
             catch (EntryPointNotFoundException)
             {
-                Debug.LogError("[VIO] The native spectacularAI_unity plugin has no hand tracking support, disabling hand tracking.");
+                Debug.LogError("[VIO] The native spectacularAI_unity plugin is an old build without hand or skeleton " +
+                    "tracking support, disabling them.");
                 _handTrackingEnabled = false;
+                _skeletonTrackingEnabled = false;
                 HandTrackingActive = false;
-                HandTrackingProblem = "the native plugin (libspectacularAI_unity) is the old build without hand tracking";
+                SkeletonTrackingActive = false;
+                HandTrackingProblem = "the native plugin (libspectacularAI_unity) is an old build";
+                SkeletonTrackingProblem = HandTrackingProblem;
             }
         }
     }

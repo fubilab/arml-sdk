@@ -222,6 +222,7 @@ namespace ARML.SceneManagement
         [DefaultValue(ImuOrientation.XBackward)] public ImuOrientation imuOrientation;
         [DefaultValue(false)] public bool useSlam;
         [DefaultValue(false)] public bool useHandTracking;
+        [DefaultValue(false)] public bool useSkeletonTracking;
         [DefaultValue(KeyCode.Menu)] public KeyCode menuKey;
         [DefaultValue(KeyCode.PageDown)] public KeyCode menuKey2;
         [DefaultValue(KeyCode.Backspace)] public KeyCode resetKey;

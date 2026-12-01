@@ -269,6 +269,14 @@ namespace ARML.HandTracking
 
         private void Update()
         {
+            // Switched off for this section: no hands (a grab releases instead of freezing)
+            if (!Vio.HandTrackingOn)
+            {
+                if (Left.Tracked) LoseHand(Left);
+                if (Right.Tracked) LoseHand(Right);
+                return;
+            }
+
             HandFrame frame = Vio.HandOutput;
             if (frame != null)
             {
