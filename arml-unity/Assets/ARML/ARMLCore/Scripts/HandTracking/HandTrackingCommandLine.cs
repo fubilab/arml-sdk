@@ -19,7 +19,8 @@ namespace ARML.HandTracking
     ///   -handMaskMargin meters            margin of the mask around the hand
     ///   -handPose 0|1                     PoseProvider follows the VIO (1) or the camera stays fixed (0), F6 toggles it
     ///   -handGrabGestures Peace,Fist      gestures that grab with the HandGrabber (default Pinch)
-    ///   -handGrabRelease N                results without the grab gesture before releasing
+    ///   -handReleaseGestures ThumbsUp     prototype: grab once, carry until one of these gestures (empty: hold to carry)
+    ///   -handGrabRelease N                results without the grab gesture (or with a release gesture) before releasing
     ///   -handGrabHold seconds             how long a held object waits for a lost hand
     /// Runs before the Vio component starts its session. Adds a HandProjectionMask (off) when the scene has none, so
     /// that F5 works in every scene with this component.
@@ -100,6 +101,14 @@ namespace ARML.HandTracking
                             var gestures = HandGrabSettings.ParseGestures(value);
                             if (gestures.Count > 0) grabber.settings.grabGestures = gestures;
                             else Debug.LogWarning("[HandGrab] No known gesture in -handGrabGestures " + value);
+                        }
+                        break;
+                    case "-handReleaseGestures":
+                        if (grabber != null)
+                        {
+                            var gestures = HandGrabSettings.ParseGestures(value);
+                            if (gestures.Count > 0) grabber.settings.releaseGestures = gestures;
+                            else Debug.LogWarning("[HandGrab] No known gesture in -handReleaseGestures " + value);
                         }
                         break;
                     case "-handGrabRelease":

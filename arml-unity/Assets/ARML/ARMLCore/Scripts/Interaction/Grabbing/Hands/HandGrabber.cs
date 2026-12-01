@@ -55,8 +55,9 @@ namespace ARML.Interaction
 
         private void Start()
         {
-            Log("grab gestures: " + string.Join(",", settings.grabGestures) + ", release after " +
-                settings.releaseConfirmResults + " results, hold " + settings.holdOnLossSeconds + " s");
+            Log("grab gestures: " + string.Join(",", settings.grabGestures) +
+                (settings.UsesReleaseGestures ? ", release gestures: " + string.Join(",", settings.releaseGestures) : "") +
+                ", release after " + settings.releaseConfirmResults + " results, hold " + settings.holdOnLossSeconds + " s");
         }
 
         // Grab events only (not per frame), for testing on the device through Player.log
@@ -176,7 +177,8 @@ namespace ARML.Interaction
                     break;
                 case GrabStep.Release:
                     Log(before == GrabSessionState.WaitingForHand && now - _lossStart >= settings.holdOnLossSeconds
-                        ? "released: hand not back in time" : "released: grab gesture gone");
+                        ? "released: hand not back in time"
+                        : settings.UsesReleaseGestures ? "released: release gesture" : "released: grab gesture gone");
                     ReleaseHeld();
                     break;
             }

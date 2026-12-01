@@ -42,12 +42,29 @@ namespace ARML.Interaction
         [Tooltip("Max angle (degrees) to pick the hand up again after it was lost (it may have moved).")]
         public float reacquireAngle = 25f;
 
-        [Tooltip("The grab gesture must be gone for this many hand tracking results in a row to release.")]
+        [Tooltip("The grab gesture must be gone (or, with release gestures, a release gesture shown) for this many hand " +
+            "tracking results in a row to release.")]
         public int releaseConfirmResults = 2;
+
+        [Tooltip("Prototype: when not empty, a grab gesture picks the object up and it then follows the hand whatever the " +
+            "hand does, until one of these gestures releases it (e.g. grab Peace, release ThumbsUp). Empty: hold the grab " +
+            "gesture to carry, let go of it to release.")]
+        public List<HandGesture> releaseGestures = new List<HandGesture>();
 
         public bool IsGrabGesture(HandGesture gesture)
         {
             return grabGestures != null && grabGestures.Contains(gesture);
+        }
+
+        /// <summary>True when release gestures are set: grab once, carry until a release gesture</summary>
+        public bool UsesReleaseGestures
+        {
+            get { return releaseGestures != null && releaseGestures.Count > 0; }
+        }
+
+        public bool IsReleaseGesture(HandGesture gesture)
+        {
+            return UsesReleaseGestures && releaseGestures.Contains(gesture);
         }
 
         /// <summary>Parses a comma separated list of gesture names ("Peace,Fist"), ignoring case and unknown names</summary>
@@ -73,7 +90,7 @@ namespace ARML.Interaction
     /// <summary>
     /// The life of one grab: follows the grabbing hand by where it is in the camera image (not by its left/right label,
     /// which flickers), keeps the object when the hand is lost for a short time, and releases only after the grab
-    /// gesture was gone for a few results.
+    /// gesture was gone for a few results (or, with release gestures, after a release gesture was shown for a few).
     /// </summary>
     public sealed class HandGrabSession
     {
@@ -138,6 +155,16 @@ namespace ARML.Interaction
 
             HandObservation hand = hands[index];
             LastRayDirection = hand.RayDirection;
+            if (_settings.UsesReleaseGestures)
+            {
+                // the object follows the hand whatever it does; only the release gesture, confirmed, lets go
+                if (!_settings.IsReleaseGesture(hand.RawGesture)) _releaseCount = 0;
+                else if (hand.NewResult) _releaseCount++;
+                if (_releaseCount >= Mathf.Max(1, _settings.releaseConfirmResults)) return Release();
+                State = GrabSessionState.Holding;
+                HandIndex = index;
+                return GrabStep.Follow;
+            }
             if (_settings.IsGrabGesture(hand.RawGesture))
             {
                 _releaseCount = 0;

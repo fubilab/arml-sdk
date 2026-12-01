@@ -30,6 +30,62 @@ namespace ARML.Tests.Interaction
             return session;
         }
 
+        // Release-gesture mode (prototype): Peace grabs, the object follows whatever the hand does, thumbs up releases
+        private static HandGrabSettings PeaceThumbsUp() => new HandGrabSettings
+        {
+            grabGestures = new List<HandGesture> { HandGesture.Peace },
+            releaseGestures = new List<HandGesture> { HandGesture.ThumbsUp }
+        };
+
+        [Test]
+        public void ReleaseGestureMode_OtherGestures_KeepFollowing()
+        {
+            var s = Started(PeaceThumbsUp(), HandGesture.Peace);
+            float t = 0f;
+            foreach (var gesture in new[] { HandGesture.Five, HandGesture.None, HandGesture.Fist, HandGesture.Four, HandGesture.Five })
+            {
+                t += 0.07f;
+                Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, gesture)), t), gesture.ToString());
+            }
+            Assert.AreEqual(GrabSessionState.Holding, s.State);
+        }
+
+        [Test]
+        public void ReleaseGestureMode_ReleaseGesture_ReleasesAfterConfirmResults()
+        {
+            var s = Started(PeaceThumbsUp(), HandGesture.Peace);
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.ThumbsUp)), 0.1f));
+            Assert.AreEqual(GrabStep.Release, s.Step(Hands(Obs(Fwd, HandGesture.ThumbsUp)), 0.2f));
+            Assert.AreEqual(GrabSessionState.Idle, s.State);
+        }
+
+        [Test]
+        public void ReleaseGestureMode_SingleReleaseResult_DoesNotRelease()
+        {
+            var s = Started(PeaceThumbsUp(), HandGesture.Peace);
+            s.Step(Hands(Obs(Fwd, HandGesture.ThumbsUp)), 0.1f);
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.Five)), 0.2f));
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Obs(Fwd, HandGesture.ThumbsUp)), 0.3f));
+            Assert.AreEqual(GrabSessionState.Holding, s.State);
+        }
+
+        [Test]
+        public void ReleaseGestureMode_HandBackWithOtherGesture_Resumes()
+        {
+            var s = Started(PeaceThumbsUp(), HandGesture.Peace);
+            Assert.AreEqual(GrabStep.Wait, s.Step(Hands(Untracked), 0.1f));
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Fresh(Rot(10f), HandGesture.Five)), 0.5f));
+            Assert.AreEqual(GrabSessionState.Holding, s.State);
+        }
+
+        [Test]
+        public void ReleaseGestureMode_HandGoneTooLong_Releases()
+        {
+            var s = Started(PeaceThumbsUp(), HandGesture.Peace);
+            s.Step(Hands(Untracked), 0.1f);
+            Assert.AreEqual(GrabStep.Release, s.Step(Hands(Untracked), 0.1f + new HandGrabSettings().holdOnLossSeconds + 0.01f));
+        }
+
         [Test]
         public void LabelFlip_KeepsFollowing()
         {
