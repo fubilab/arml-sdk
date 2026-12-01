@@ -145,17 +145,46 @@ namespace ARML.Tests.SkeletonTracking
         }
 
         [Test]
-        public void LegHiddenWhileRaised_Ends()
+        public void LegHiddenBriefly_StaysRaised()
         {
+            // under white projection the knee confidence drops below the threshold for a few results at a time
             var d = Detector();
             var p = Standing();
             p[(int)SkeletonJoint.LeftKnee] = new Vector2(360, 430);
             Run(d, p, AllVisible(), 2);
-            Assert.That(d.IsActive(SkeletonMovement.LeftLegRaised), Is.True);
             var v = AllVisible();
             v[(int)SkeletonJoint.LeftKnee] = false;
-            var changes = Run(d, p, v, 2);
+            var changes = Run(d, p, v, new SkeletonMovementSettings().hiddenHoldResults);
+            Assert.That(changes, Is.Empty);
+            Assert.That(d.IsActive(SkeletonMovement.LeftLegRaised), Is.True);
+        }
+
+        [Test]
+        public void LegHiddenLong_Ends()
+        {
+            var settings = new SkeletonMovementSettings();
+            var d = Detector();
+            var p = Standing();
+            p[(int)SkeletonJoint.LeftKnee] = new Vector2(360, 430);
+            Run(d, p, AllVisible(), 2);
+            var v = AllVisible();
+            v[(int)SkeletonJoint.LeftKnee] = false;
+            var changes = Run(d, p, v, settings.hiddenHoldResults + settings.confirmResults);
             Assert.That(changes.Any(c => c.Movement == SkeletonMovement.LeftLegRaised && !c.Started), Is.True);
+        }
+
+        [Test]
+        public void LegFlickeringVisibility_CountsOneLift()
+        {
+            var d = Detector();
+            var up = Standing();
+            up[(int)SkeletonJoint.LeftKnee] = new Vector2(360, 430);
+            var hidden = AllVisible();
+            hidden[(int)SkeletonJoint.LeftKnee] = false;
+            for (int i = 0; i < 12; i++) d.Update(up, i % 2 == 0 ? AllVisible() : hidden);
+            Run(d, Standing(), AllVisible(), 2);
+            Assert.That(d.LegLifts, Is.EqualTo(1));
+            Assert.That(d.IsActive(SkeletonMovement.LeftLegRaised), Is.False);
         }
 
         [Test]

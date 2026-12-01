@@ -65,6 +65,21 @@ namespace ARML.HandTracking
 
         public KeyCode backgroundKey = KeyCode.F4;
 
+        [Tooltip("The background follows the running trackers (Vio.HandTrackingOn): handsBackground while hand tracking " +
+            "runs (the shadow of the hand on a light projection makes hands hard to track), skeletonBackground " +
+            "otherwise. F4 switches back to the fixed background above.")]
+        public bool backgroundFollowsTrackers = false;
+
+        public ProjectionBackground handsBackground = ProjectionBackground.Black;
+        public ProjectionBackground skeletonBackground = ProjectionBackground.White;
+
+        /// <summary>The background for the running trackers: the hands' one when hand tracking runs (also with both)</summary>
+        public static ProjectionBackground SectionBackground(bool handsOn, bool skeletonOn,
+            ProjectionBackground hands, ProjectionBackground skeleton)
+        {
+            return handsOn ? hands : skeleton;
+        }
+
         [Tooltip("Switches the HandTracker's PoseProvider on and off (off: fixed camera at its start pose, the VIO is " +
             "not used to place the hands). None disables the key.")]
         public KeyCode poseTrackingKey = KeyCode.F6;
@@ -185,6 +200,7 @@ namespace ARML.HandTracking
             if (Input.GetKeyDown(cameraViewToggleKey)) showCameraView = !showCameraView;
             if (backgroundKey != KeyCode.None && Input.GetKeyDown(backgroundKey))
             {
+                backgroundFollowsTrackers = false;
                 background = (ProjectionBackground)(((int)background + 1) % Enum.GetValues(typeof(ProjectionBackground)).Length);
                 Debug.Log("[HandTracking] Background: " + background);
             }
@@ -192,6 +208,10 @@ namespace ARML.HandTracking
             {
                 tracker.poseProvider.SetPoseTracking(!tracker.poseProvider.PoseTrackingOn);
                 Debug.Log("[HandTracking] Pose tracking (PoseProvider): " + (tracker.poseProvider.PoseTrackingOn ? "on" : "off, fixed camera"));
+            }
+            if (backgroundFollowsTrackers)
+            {
+                background = SectionBackground(Vio.HandTrackingOn, Vio.SkeletonTrackingOn, handsBackground, skeletonBackground);
             }
             ApplyBackground();
             if (showCameraView) UpdateCameraView();
@@ -391,7 +411,7 @@ namespace ARML.HandTracking
                 }
             }
             _text.Append(sep).Append("view: camera image ").Append(showCameraView ? "on" : "off")
-                .Append(", background ").Append(background)
+                .Append(", background ").Append(background).Append(backgroundFollowsTrackers ? " (follows trackers)" : "")
                 .Append(", hand visual ").Append(_visualizer != null ? _visualizer.mode.ToString() : "-");
             if (multiline)
             {

@@ -28,6 +28,11 @@ The VIO always runs; hand and skeleton tracking are switched per section without
 - `Vio.HandTrackingOnAtStart` / `SkeletonTrackingOnAtStart` set the start (a section enabled before the VIO starts
   wins); the choice survives a session restart after a stall.
 
+Projection background: `HandTrackingDebugOverlay.backgroundFollowsTrackers` makes it follow the section
+(`handsBackground` black while hand tracking runs, `skeletonBackground` white otherwise); on in the example scene. Under
+a light projection the shadow of the hand makes hands hard to track (also seen in the November projection tests), and
+hand tracking is meant for arm's length: at 2-3 m, the skeleton's distance, a hand is only 10-20 px in the image.
+
 Both trackers must be enabled on the `Vio` to be switchable. A tracker that is off gets no camera images, so it costs
 nothing on the OAK. **Both at once is experimental**: in stall tests on the ARML the camera's networks stopped
 answering much more often. Switching hands off releases a hand grab (the hands are reported as not tracked).
@@ -44,6 +49,11 @@ few results):
   -0.9, an arm raised sideways to shoulder height at about 0, overhead higher: both count.
 - leg raised: the knee above -0.35 relative to its own hip (ends below -0.45); standing knees are at -0.86 .. -0.56.
   The own hip, not the other knee, because the raised leg often hides the standing knee.
+
+When a movement's joints are briefly not visible it keeps its state for `hiddenHoldResults` (8, about 0.5 s); longer,
+it ends. Under white projection the knee confidence keeps dropping below 0.3 (projector test 2026-12-01: knees visible in
+59% of the results vs 94% without projection, same distance); without the hold a knee lift fell apart into 0.1-0.3 s
+pieces (median 0.26 s), with it they last 0.64 s (median) on the same log.
 
 The defaults come from a cued recording on the ARML (2026-12-01, one person at 2-3 m): every cued arm raise (right,
 left, both) and all knee lifts were recognised 2-3 s after the spoken cue, nothing while standing still. Joints count

@@ -14,7 +14,7 @@ namespace ARMLCore.Editor
 {
     /// <summary>
     /// The skeleton tracking example scene: a copy of the hand tracking example with skeleton tracking enabled, starting
-    /// in the skeleton section, a white projection background, a SkeletonTracker + SkeletonVisualizer, a sphere that follows the right wrist and test
+    /// in the skeleton section, a projection background that follows the section (white skeleton, black hands), a SkeletonTracker + SkeletonVisualizer, a sphere that follows the right wrist and test
     /// keys for the sections (F7 hands, F8 skeleton, F9 both, F10 none).
     /// Create: menu ARML/Skeleton Tracking/Create Example Scene, or batch
     ///   Unity -batchmode -quit -projectPath ... -executeMethod ARMLCore.Editor.SkeletonTrackingExample.CreateScene
@@ -30,6 +30,8 @@ namespace ARMLCore.Editor
         {
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             AssetDatabase.Refresh();
+            // created again from the hand tracking example
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) AssetDatabase.DeleteAsset(ScenePath);
             if (!AssetDatabase.CopyAsset(HandTrackingExample.ScenePath, ScenePath))
             {
                 throw new InvalidOperationException("Could not copy " + HandTrackingExample.ScenePath + " to " + ScenePath);
@@ -51,11 +53,15 @@ namespace ARMLCore.Editor
             skeleton.cameraTransform = hands.cameraTransform;
             if (host.GetComponent<SkeletonVisualizer>() == null) host.AddComponent<SkeletonVisualizer>().tracker = skeleton;
             if (host.GetComponent<TrackingModeKeys>() == null) host.AddComponent<TrackingModeKeys>();
-            // the projection is always white (the overlay's F4 key can still change it)
+            // projection background: white for the skeleton, black while hands run (the shadow of the hand on a light
+            // projection makes hands hard to track). The overlay's F4 key switches to fixed colours.
             HandTrackingDebugOverlay overlay = Object.FindFirstObjectByType<HandTrackingDebugOverlay>();
             if (overlay != null)
             {
                 overlay.background = ProjectionBackground.White;
+                overlay.backgroundFollowsTrackers = true;
+                overlay.handsBackground = ProjectionBackground.Black;
+                overlay.skeletonBackground = ProjectionBackground.White;
                 EditorUtility.SetDirty(overlay);
             }
             EditorUtility.SetDirty(host);
