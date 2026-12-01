@@ -1,5 +1,6 @@
 using System;
 using ARML.Interaction;
+using ARML.Tracking;
 using SpectacularAI.DepthAI;
 using UnityEngine;
 
@@ -319,23 +320,9 @@ namespace ARML.HandTracking
                 position = default;
                 return false;
             }
-            position = cam.TransformPoint(InverseRotationOffset() * RgbToOutput().MultiplyPoint3x4(Vector3.zero));
+            position = RgbCameraPlacement.CameraPointToWorld(cam, RgbCameraPlacement.InverseRotationOffset(poseProvider),
+                RgbCameraPlacement.RgbToOutput(), Matrix4x4.identity, Vector3.zero);
             return true;
-        }
-
-        // PoseProvider adds a rotation offset to the camera object (but not in BNO mode)
-        private Quaternion InverseRotationOffset()
-        {
-            if (poseProvider != null && !poseProvider.UseOrientationFromBNO)
-            {
-                return Quaternion.Inverse(Quaternion.Euler(poseProvider.rotationOffset));
-            }
-            return Quaternion.identity;
-        }
-
-        private static Matrix4x4 RgbToOutput()
-        {
-            return Vio.RgbToOutputKnown ? Vio.RgbToOutput : Matrix4x4.identity;
         }
 
         private void ProcessFrame(HandFrame frame)
@@ -346,16 +333,10 @@ namespace ARML.HandTracking
             // Camera motion between the capture of the image and now, in Unity camera coordinates
             // (not while the PoseProvider is switched off: then the camera is treated as fixed and the VIO, which may
             // be lost, is not used at all)
-            Matrix4x4 frameToNow = Matrix4x4.identity;
             bool poseTracking = poseProvider == null || poseProvider.PoseTrackingOn;
-            if (poseTracking && Vio.CameraPoses.TryGet(frame.Timestamp, out Matrix4x4 cameraAtFrame) &&
-                Vio.CameraPoses.TryGetLatest(out _, out Matrix4x4 cameraNow))
-            {
-                frameToNow = cameraNow.inverse * cameraAtFrame;
-            }
-
-            Quaternion inverseOffset = InverseRotationOffset();
-            Matrix4x4 rgbToOutput = RgbToOutput();
+            Matrix4x4 frameToNow = RgbCameraPlacement.FrameToNow(frame.Timestamp, poseTracking);
+            Quaternion inverseOffset = RgbCameraPlacement.InverseRotationOffset(poseProvider);
+            Matrix4x4 rgbToOutput = RgbCameraPlacement.RgbToOutput();
 
             float now = Time.unscaledTime;
             foreach (HandData hand in frame.Hands)
@@ -373,9 +354,8 @@ namespace ARML.HandTracking
                 for (int k = 0; k < HandData.JointCount; k++)
                 {
                     // RGB camera at the capture time -> RGB camera now -> pose of the VIO output -> camera object
-                    Vector3 local = inverseOffset * rgbToOutput.MultiplyPoint3x4(
-                        frameToNow.MultiplyPoint3x4(hand.CameraLandmarks[k]));
-                    Vector3 world = cam.TransformPoint(local);
+                    Vector3 world = RgbCameraPlacement.CameraPointToWorld(
+                        cam, inverseOffset, rgbToOutput, frameToNow, hand.CameraLandmarks[k]);
                     if (smooth)
                     {
                         pose.Joints[k] = pose.Filters[k].Filter(world, (float)dt, smoothMinCutoff, smoothBeta, restart);
