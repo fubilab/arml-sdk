@@ -97,8 +97,9 @@ namespace SpectacularAI.DepthAI
         [Tooltip("Intensity of the OAK-D IR dot projector, used for the stereo depth of hand tracking."), Range(0f, 1f)]
         public float HandTrackingIrProjectorIntensity = 0f;
 
-        [Tooltip("Maximum number of tracked hands"), Range(1, 2)]
-        public int HandTrackingMaxHands = 2;
+        [Tooltip("Maximum number of tracked hands. 1 is the smoothest: with 2, palm detection also runs every few " +
+            "results to look for a second hand, and two visible hands take two landmark runs per result."), Range(1, 2)]
+        public int HandTrackingMaxHands = 1;
 
         [Tooltip("Frame rate of the color camera for hand tracking. 15 keeps the camera cooler and makes the networks " +
             "faster, the hand tracking does not run faster than that anyway. 0 = 30 fps."), Range(0, 30)]
