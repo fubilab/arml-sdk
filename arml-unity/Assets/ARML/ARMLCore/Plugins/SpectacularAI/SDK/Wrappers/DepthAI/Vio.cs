@@ -153,6 +153,12 @@ namespace SpectacularAI.DepthAI
             set { RequestTracking(Switches.HandsRequested, value); }
         }
 
+        /// <summary>Sets both switches at once (no moment with both or neither running), see HandTrackingOn</summary>
+        public static void SetTracking(bool hands, bool skeleton)
+        {
+            RequestTracking(hands, skeleton);
+        }
+
         private static void RequestTracking(bool hands, bool skeleton)
         {
             _trackingRequested = true;
