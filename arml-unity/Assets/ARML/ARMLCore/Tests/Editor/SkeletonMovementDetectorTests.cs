@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using ARML.SkeletonTracking;
 using NUnit.Framework;
@@ -10,7 +10,9 @@ namespace ARML.Tests.SkeletonTracking
     public class SkeletonMovementDetectorTests
     {
         // A standing person facing the camera, image pixels (y down). The person's right side is on the image left.
-        // Shoulders y=200, hips y=400 (torso 200 px), knees y=550, wrists hanging at y=380.
+        // Shoulders y=200, hips y=400 (torso 200 px), knees y=550 (0.75 torso below the hips), wrists hanging at y=380
+        // (0.9 torso below the shoulders). Defaults: arm raised above -0.35 (exit -0.55) torso lengths relative to the
+        // shoulder, leg raised above -0.35 (exit -0.45) relative to its own hip.
         private static Vector2[] Standing()
         {
             var p = new Vector2[SkeletonFrame.JointCount];
@@ -75,10 +77,10 @@ namespace ARML.Tests.SkeletonTracking
             var p = Standing();
             p[(int)SkeletonJoint.RightWrist] = new Vector2(250, 150);
             Run(d, p, AllVisible(), 2);
-            p[(int)SkeletonJoint.RightWrist] = new Vector2(250, 180);  // 0.10 torso above: between exit and enter
+            p[(int)SkeletonJoint.RightWrist] = new Vector2(250, 290);  // -0.45: between exit and enter
             Run(d, p, AllVisible(), 5);
             Assert.That(d.IsActive(SkeletonMovement.RightArmRaised), Is.True);
-            p[(int)SkeletonJoint.RightWrist] = new Vector2(250, 300);  // below the shoulder
+            p[(int)SkeletonJoint.RightWrist] = new Vector2(250, 340);  // -0.7: below the exit threshold
             var changes = Run(d, p, AllVisible(), 2);
             Assert.That(changes, Has.Exactly(1).Matches<SkeletonMovementChange>(
                 c => c.Movement == SkeletonMovement.RightArmRaised && !c.Started));
@@ -115,7 +117,7 @@ namespace ARML.Tests.SkeletonTracking
         {
             var d = Detector();
             var p = Standing();
-            p[(int)SkeletonJoint.RightKnee] = new Vector2(280, 420);  // would be "raised" if it were visible
+            p[(int)SkeletonJoint.RightKnee] = new Vector2(280, 420);  // would be "raised" (-0.1) if it were visible
             p[(int)SkeletonJoint.RightWrist] = new Vector2(250, 150);
             var v = AllVisible();
             v[(int)SkeletonJoint.RightKnee] = false;
@@ -132,9 +134,9 @@ namespace ARML.Tests.SkeletonTracking
             var d = Detector();
             var down = Standing();
             var leftUp = Standing();
-            leftUp[(int)SkeletonJoint.LeftKnee] = new Vector2(360, 470);   // 80 px = 0.4 torso above the other knee
+            leftUp[(int)SkeletonJoint.LeftKnee] = new Vector2(360, 430);   // 0.15 torso below its hip
             var rightUp = Standing();
-            rightUp[(int)SkeletonJoint.RightKnee] = new Vector2(280, 470);
+            rightUp[(int)SkeletonJoint.RightKnee] = new Vector2(280, 430);
             foreach (var pose in new[] { leftUp, down, rightUp, down, leftUp, down })
             {
                 Run(d, pose, AllVisible(), 2);
@@ -147,13 +149,54 @@ namespace ARML.Tests.SkeletonTracking
         {
             var d = Detector();
             var p = Standing();
-            p[(int)SkeletonJoint.LeftKnee] = new Vector2(360, 470);
+            p[(int)SkeletonJoint.LeftKnee] = new Vector2(360, 430);
             Run(d, p, AllVisible(), 2);
             Assert.That(d.IsActive(SkeletonMovement.LeftLegRaised), Is.True);
             var v = AllVisible();
             v[(int)SkeletonJoint.LeftKnee] = false;
             var changes = Run(d, p, v, 2);
             Assert.That(changes.Any(c => c.Movement == SkeletonMovement.LeftLegRaised && !c.Started), Is.True);
+        }
+
+        [Test]
+        public void ArmRaisedSidewaysToShoulderHeight_Starts()
+        {
+            // T-pose: the wrist level with the shoulder (measured on a recording on the ARML: -0.1 .. 0.0)
+            var d = Detector();
+            var p = Standing();
+            p[(int)SkeletonJoint.RightElbow] = new Vector2(180, 200);
+            p[(int)SkeletonJoint.RightWrist] = new Vector2(100, 205);
+            var changes = Run(d, p, AllVisible(), 2);
+            Assert.That(changes.Any(c => c.Movement == SkeletonMovement.RightArmRaised && c.Started), Is.True);
+        }
+
+        [Test]
+        public void StandingStill_NothingStarts()
+        {
+            var d = Detector();
+            Assert.That(Run(d, Standing(), AllVisible(), 10), Is.Empty);
+        }
+
+        [Test]
+        public void LegRaised_OtherKneeHidden_StillStarts()
+        {
+            // the raised leg hides the standing knee (seen on the ARML: its score drops below 0.3)
+            var d = Detector();
+            var p = Standing();
+            p[(int)SkeletonJoint.RightKnee] = new Vector2(280, 430);
+            var v = AllVisible();
+            v[(int)SkeletonJoint.LeftKnee] = false;
+            var changes = Run(d, p, v, 2);
+            Assert.That(changes.Any(c => c.Movement == SkeletonMovement.RightLegRaised && c.Started), Is.True);
+        }
+
+        [TestCase(0.5f, 0.5f, 0.9f, true)]
+        [TestCase(0.5f, 0.5f, 0.2f, false)]
+        [TestCase(0.5f, -0.05f, 0.9f, false)]
+        [TestCase(1.02f, 0.5f, 0.9f, false)]
+        public void JointVisible_NeedsScoreAndInsideImage(float x, float y, float score, bool expected)
+        {
+            Assert.That(SkeletonTracker.IsJointVisible(new Vector2(x, y), score, 0.3f), Is.EqualTo(expected));
         }
 
         [Test]

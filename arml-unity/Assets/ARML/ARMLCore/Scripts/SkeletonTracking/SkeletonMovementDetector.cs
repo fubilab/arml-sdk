@@ -36,25 +36,29 @@ namespace ARML.SkeletonTracking
     /// <summary>
     /// Thresholds of the movements, as fractions of the torso length (shoulders to hips), measured along the body's
     /// "up" direction so that a tilted lantern does not matter. Each movement starts above the "enter" value and ends
-    /// below the "exit" value (hysteresis).
+    /// below the "exit" value (hysteresis). Defaults from a cued recording on the ARML (2026-12-01, one person, 2-3 m):
+    /// wrists hang at about -0.9 below the shoulders and reach about 0 when the arm is raised sideways (more when
+    /// raised overhead); knees are -0.86 .. -0.56 below their hip when standing and about -0.1 when lifted.
     /// </summary>
     [Serializable]
     public class SkeletonMovementSettings
     {
-        [Tooltip("Arm raised: the wrist this far above its shoulder")]
-        public float armRaisedEnter = 0.15f;
-        public float armRaisedExit = 0.05f;
+        [Tooltip("Arm raised: the wrist above this height relative to its shoulder (0 = shoulder height, about -0.9 " +
+            "hanging). The default counts an arm raised sideways to shoulder height or higher.")]
+        public float armRaisedEnter = -0.35f;
+        public float armRaisedExit = -0.55f;
 
-        [Tooltip("Leg raised: the knee this far above the other knee")]
-        public float legRaisedEnter = 0.25f;
-        public float legRaisedExit = 0.12f;
+        [Tooltip("Leg raised: the knee above this height relative to its own hip (0 = hip height, about -0.7 standing)")]
+        public float legRaisedEnter = -0.35f;
+        public float legRaisedExit = -0.45f;
 
         [Tooltip("A movement starts or ends after this many results in a row agree"), Range(1, 10)]
         public int confirmResults = 2;
     }
 
     /// <summary>
-    /// Recognises arm and leg raises from skeleton joints in image pixels. A rule needs all its joints visible:
+    /// Recognises arm and leg raises from skeleton joints in image pixels: a wrist relative to its shoulder, a knee
+    /// relative to its own hip (not the other knee, which the raised leg often hides). A rule needs all its joints visible:
     /// otherwise the movement counts as "not raised", so it can end but never start (e.g. legs out of the image).
     /// </summary>
     public sealed class SkeletonMovementDetector
@@ -143,17 +147,17 @@ namespace ARML.SkeletonTracking
                     return Above(p, v, SkeletonJoint.RightWrist, SkeletonJoint.RightShoulder, up, torso,
                         active ? _settings.armRaisedExit : _settings.armRaisedEnter);
                 case SkeletonMovement.LeftLegRaised:
-                    return Above(p, v, SkeletonJoint.LeftKnee, SkeletonJoint.RightKnee, up, torso,
+                    return Above(p, v, SkeletonJoint.LeftKnee, SkeletonJoint.LeftHip, up, torso,
                         active ? _settings.legRaisedExit : _settings.legRaisedEnter);
                 case SkeletonMovement.RightLegRaised:
-                    return Above(p, v, SkeletonJoint.RightKnee, SkeletonJoint.LeftKnee, up, torso,
+                    return Above(p, v, SkeletonJoint.RightKnee, SkeletonJoint.RightHip, up, torso,
                         active ? _settings.legRaisedExit : _settings.legRaisedEnter);
                 default:
                     return false;
             }
         }
 
-        // joint is more than threshold torso lengths above the reference joint, along the body's up direction
+        // joint is higher than threshold torso lengths relative to the reference joint, along the body's up direction
         private static bool Above(Vector2[] p, bool[] v, SkeletonJoint joint, SkeletonJoint reference, Vector2 up,
             float torso, float threshold)
         {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using ARML.HandTracking;
 using ARML.Tracking;
 using SpectacularAI.DepthAI;
@@ -135,6 +135,17 @@ namespace ARML.SkeletonTracking
             _detector.Reset();
         }
 
+        /// <summary>
+        /// A joint counts as visible when its confidence is high enough and it is inside the image: MoveNet also
+        /// guesses joints outside the image (e.g. the shoulders of someone close to the camera), with scores that can
+        /// pass the threshold.
+        /// </summary>
+        public static bool IsJointVisible(Vector2 imagePosition, float score, float minConfidence)
+        {
+            return score >= minConfidence && imagePosition.x >= 0f && imagePosition.x <= 1f &&
+                imagePosition.y >= 0f && imagePosition.y <= 1f;
+        }
+
         /// <summary>The camera transform used to place the joints in the world</summary>
         public Transform CameraObject { get { return ResolveCamera(); } }
 
@@ -163,7 +174,7 @@ namespace ARML.SkeletonTracking
 
             for (int i = 0; i < SkeletonFrame.JointCount; i++)
             {
-                bool visible = frame.Scores[i] >= minJointConfidence;
+                bool visible = IsJointVisible(frame.ImagePositions[i], frame.Scores[i], minJointConfidence);
                 Person.Visible[i] = visible;
                 Person.Confidence[i] = frame.Scores[i];
                 if (!visible) continue;

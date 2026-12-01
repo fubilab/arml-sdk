@@ -38,8 +38,21 @@ answering much more often. Switching hands off releases a hand grab (the hands a
 (events `MovementStarted` / `MovementEnded`, `IsMoving`) and counts leg raises (`LegLifts`, for marching / legs up and
 down). The rules work along the body's own up direction (hips to shoulders) in units of the torso length, so a tilted
 lantern does not matter; thresholds are in `SkeletonTracker.movements` (enter/exit with hysteresis, confirmation over a
-few results). A movement needs all its joints visible: legs need the whole body in view, which with the OAK-D Pro W's
-wide camera means roughly 2 m or more.
+few results):
+
+- arm raised: the wrist above -0.35 torso lengths relative to its shoulder (ends below -0.55). Hanging arms are at about
+  -0.9, an arm raised sideways to shoulder height at about 0, overhead higher: both count.
+- leg raised: the knee above -0.35 relative to its own hip (ends below -0.45); standing knees are at -0.86 .. -0.56.
+  The own hip, not the other knee, because the raised leg often hides the standing knee.
+
+The defaults come from a cued recording on the ARML (2026-12-01, one person at 2-3 m): every cued arm raise (right,
+left, both) and all knee lifts were recognised 2-3 s after the spoken cue, nothing while standing still. Joints count
+as visible only with confidence >= 0.3 *and* inside the image (MoveNet also guesses joints outside the image). Limits
+seen there: a hand raised to the face counts as an arm raised (walking up close); someone very close to the camera,
+with the head and shoulders out of the image, can produce short false arm events. A movement needs all its joints
+visible: legs need the whole body in view, which with the OAK-D Pro W's wide camera means roughly 2 m or more.
+Tools to retune on a new recording: `plugin/tools/skeleton_tracking/analyze_movements.py` and `simulate_movements.py`
+in sai-unity.
 
 ## Example and tests
 
