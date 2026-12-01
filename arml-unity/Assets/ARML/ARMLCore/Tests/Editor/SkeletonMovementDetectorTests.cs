@@ -137,9 +137,9 @@ namespace ARML.Tests.SkeletonTracking
             leftUp[(int)SkeletonJoint.LeftKnee] = new Vector2(360, 430);   // 0.15 torso below its hip
             var rightUp = Standing();
             rightUp[(int)SkeletonJoint.RightKnee] = new Vector2(280, 430);
-            foreach (var pose in new[] { leftUp, down, rightUp, down, leftUp, down })
+            foreach (var stance in new[] { leftUp, down, rightUp, down, leftUp, down })
             {
-                Run(d, pose, AllVisible(), 2);
+                Run(d, stance, AllVisible(), 2);
             }
             Assert.That(d.LegLifts, Is.EqualTo(3));
         }
@@ -161,7 +161,7 @@ namespace ARML.Tests.SkeletonTracking
         [Test]
         public void ArmRaisedSidewaysToShoulderHeight_Starts()
         {
-            // T-pose: the wrist level with the shoulder (measured on a recording on the ARML: -0.1 .. 0.0)
+            // Arms out sideways: the wrist level with the shoulder (measured on a recording on the ARML: -0.1 .. 0.0)
             var d = Detector();
             var p = Standing();
             p[(int)SkeletonJoint.RightElbow] = new Vector2(180, 200);
