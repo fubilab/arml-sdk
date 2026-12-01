@@ -290,7 +290,7 @@ MonoBehaviour:
   cameraViewToggleKey: 283
   cameraViewFit: 0
   viewCamera: {fileID: 0}
-  background: 0
+  background: 3
   backgroundKey: 285
   poseTrackingKey: 287
   showGestures: 1
