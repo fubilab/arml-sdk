@@ -79,9 +79,29 @@ namespace ARML.Tests.Interaction
         }
 
         [Test]
-        public void ReleaseGestureMode_HandGoneTooLong_Releases()
+        public void ReleaseGestureMode_HandGoneLong_KeepsHolding()
         {
+            // only the release gesture lets go (user, ARML test 2026-12-01: losing the hand dropped the cube)
             var s = Started(PeaceThumbsUp(), HandGesture.Peace);
+            s.Step(Hands(Untracked), 0.1f);
+            Assert.AreEqual(GrabStep.Wait, s.Step(Hands(Untracked), 10f));
+            Assert.AreEqual(GrabSessionState.WaitingForHand, s.State);
+        }
+
+        [Test]
+        public void ReleaseGestureMode_HandBackElsewhere_Resumes()
+        {
+            // the hand may come back anywhere in the image; it is the only tracked hand
+            var s = Started(PeaceThumbsUp(), HandGesture.Peace);
+            s.Step(Hands(Untracked), 0.1f);
+            Assert.AreEqual(GrabStep.Follow, s.Step(Hands(Fresh(Rot(60f), HandGesture.Five)), 5f));
+            Assert.AreEqual(GrabSessionState.Holding, s.State);
+        }
+
+        [Test]
+        public void HoldMode_HandGoneTooLong_StillReleases()
+        {
+            var s = Started();
             s.Step(Hands(Untracked), 0.1f);
             Assert.AreEqual(GrabStep.Release, s.Step(Hands(Untracked), 0.1f + new HandGrabSettings().holdOnLossSeconds + 0.01f));
         }

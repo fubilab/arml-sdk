@@ -33,7 +33,8 @@ namespace ARML.Interaction
         [Tooltip("Holding any of these gestures grabs and carries an object; letting go of it releases.")]
         public List<HandGesture> grabGestures = new List<HandGesture> { HandGesture.Pinch };
 
-        [Tooltip("How long a held object waits for its hand when hand tracking loses it (seconds).")]
+        [Tooltip("How long a held object waits for its hand when hand tracking loses it (seconds). Not used with release " +
+            "gestures: then the object waits until a hand comes back.")]
         public float holdOnLossSeconds = 1f;
 
         [Tooltip("Max angle (degrees) between the hand's last ray and a hand's ray to keep following it.")]
@@ -134,12 +135,16 @@ namespace ARML.Interaction
         {
             if (State == GrabSessionState.Idle) return GrabStep.None;
 
-            if (State == GrabSessionState.WaitingForHand && time - _lossStart >= _settings.holdOnLossSeconds)
+            // With release gestures only the release gesture lets go: a lost hand never releases, and it is picked up
+            // again wherever it comes back (it is the only tracked hand)
+            if (State == GrabSessionState.WaitingForHand && !_settings.UsesReleaseGestures &&
+                time - _lossStart >= _settings.holdOnLossSeconds)
             {
                 return Release();
             }
 
-            float limit = State == GrabSessionState.Holding ? _settings.matchAngle : _settings.reacquireAngle;
+            float limit = State == GrabSessionState.Holding ? _settings.matchAngle
+                : _settings.UsesReleaseGestures ? 180f : _settings.reacquireAngle;
             int index = FindClosest(hands, limit);
             if (index < 0)
             {
