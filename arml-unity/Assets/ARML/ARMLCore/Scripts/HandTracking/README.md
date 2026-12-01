@@ -4,6 +4,9 @@ Tracks both hands (21 joints each) with the OAK-D camera, next to the Spectacula
 palm detection and hand landmarks) run on the OAK-D itself, inside the same DepthAI pipeline as the VIO, so there is no
 second process and no conflict over the camera.
 
+Skeleton tracking (one person's body, 17 joints) runs on the same OAK-D and is switched per section with the
+hand tracking: see [../SkeletonTracking/README.md](../SkeletonTracking/README.md).
+
 ## Use it in a scene
 
 1. `Vio` component: enable **Enable Hand Tracking** (or `"useHandTracking": true` in `launcherSettings.json` when

@@ -81,6 +81,7 @@ crashlytics-build.properties
 # Hand tracking models for the OAK-D (palm detection and full landmark) are versioned, the lite model stays local
 !/[Aa]ssets/[Ss]treamingAssets/HandTracking/palm_detection_sh4.blob
 !/[Aa]ssets/[Ss]treamingAssets/HandTracking/hand_landmark_full_sh4.blob
+!/[Aa]ssets/[Ss]treamingAssets/SkeletonTracking/movenet_singlepose_lightning_U8_transpose.blob
 /[Aa]ssets/[Ss]treamingAssets/HandTracking/hand_landmark_lite_sh4.blob.meta
 
 # idea editor

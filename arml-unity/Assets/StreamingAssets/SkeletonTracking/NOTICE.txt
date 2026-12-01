@@ -1,0 +1,13 @@
+Skeleton tracking model (OpenVINO blob for the Luxonis OAK-D, Myriad X, 4 SHAVEs)
+
+Files
+  movenet_singlepose_lightning_U8_transpose.blob   MoveNet SinglePose Lightning (one person, 17 joints, 192 x 192 input)
+
+Origin
+  Google MoveNet SinglePose Lightning (Apache License 2.0, https://www.kaggle.com/models/google/movenet,
+  text in LICENSE-movenet-Apache-2.0.txt)
+  converted by https://github.com/geaxgx/depthai_movenet
+  (MIT License, text in LICENSE-depthai_movenet-MIT.txt).
+
+The crop region tracking in the native spectacularAI_unity plugin (skeleton_tracking.cpp) follows Google's MoveNet
+"crop region" logic as used by the host mode of depthai_movenet.

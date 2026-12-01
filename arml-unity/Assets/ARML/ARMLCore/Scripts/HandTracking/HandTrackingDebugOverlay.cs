@@ -104,6 +104,9 @@ namespace ARML.HandTracking
         private float _oakFovVertical;
 
         private HandSkeletonVisualizer _visualizer;
+        private ARML.SkeletonTracking.SkeletonTracker _skeleton;
+        // part of the screen covered by the camera image (Fill crops it: > 1), for drawing the 2D skeleton over it
+        private Vector2 _imageScreenFraction = Vector2.one;
         private ProjectionBackground _appliedBackground = (ProjectionBackground)(-1);
         private bool _backgroundSaved;
         private CameraClearFlags _savedClearFlags;
@@ -112,6 +115,7 @@ namespace ARML.HandTracking
         private void Start()
         {
             _visualizer = FindFirstObjectByType<HandSkeletonVisualizer>();
+            _skeleton = FindFirstObjectByType<ARML.SkeletonTracking.SkeletonTracker>();
             if (tracker == null) tracker = FindFirstObjectByType<HandTracker>();
             if (tracker != null && !string.IsNullOrEmpty(csvPath))
             {
@@ -330,6 +334,7 @@ namespace ARML.HandTracking
                 bool matchWidth = cameraViewFit == CameraViewFit.Fill ? viewIsWider : !viewIsWider;
                 size = matchWidth ? new Vector2(width, width / imageAspect) : new Vector2(height * imageAspect, height);
             }
+            _imageScreenFraction = new Vector2(size.x / width, size.y / height);
             Transform quad = _backgroundQuad.transform;
             quad.localPosition = new Vector3(0f, 0f, distance);
             quad.localRotation = UnityEngine.Quaternion.identity;
@@ -346,6 +351,10 @@ namespace ARML.HandTracking
             {
                 _text.Append(" (POSE TRACKING OFF: fixed camera)");
             }
+            _text.Append(sep).Append("trackers: hands ").Append(Vio.HandTrackingOn ? "on" : "off")
+                .Append(", skeleton ").Append(Vio.SkeletonTrackingOn ? "on" : "off");
+            if (Vio.HandTrackingOn && Vio.SkeletonTrackingOn) _text.Append(" (both: experimental)");
+            AppendSkeleton(sep);
             if (tracker == null)
             {
                 return _text.Append(sep).Append("no HandTracker").ToString();
@@ -364,7 +373,8 @@ namespace ARML.HandTracking
             else if (showCameraView && _cameraTexture == null)
             {
                 _text.Append(sep).Append("camera view: no image yet")
-                    .Append(Vio.HandTrackingActive ? "" : " (the color camera only runs with hand tracking)");
+                    .Append(Vio.HandTrackingActive || Vio.SkeletonTrackingActive ? "" :
+                        " (the color camera only runs with hand or skeleton tracking)");
             }
             if (_oakFovKnown)
             {
@@ -386,6 +396,7 @@ namespace ARML.HandTracking
             if (multiline)
             {
                 _text.Append(sep).Append("keys: F1 text, F2 camera image, F3 hand visual, F4 background, F5 hand mask, F6 pose tracking, Esc quit");
+                if (_skeleton != null) _text.Append(sep).Append("trackers: F7 hands, F8 skeleton, F9 both, F10 none");
             }
             _text.Append(sep).Append("camera ").Append(tracker.DeviceTemperature.ToString("0")).Append(" C");
             if (tracker.ThrottleLevel > 0) _text.Append("  SLOWED DOWN (level ").Append(tracker.ThrottleLevel).Append(")");
@@ -393,6 +404,80 @@ namespace ARML.HandTracking
             AppendHand(tracker.Left, sep);
             AppendHand(tracker.Right, sep);
             return _text.ToString();
+        }
+
+        private void AppendSkeleton(string sep)
+        {
+            if (_skeleton == null) return;
+            _text.Append(sep).Append("skeleton tracking ").Append(_skeleton.Active ? "ON" : "OFF");
+            if (!Vio.SkeletonTrackingActive && !string.IsNullOrEmpty(Vio.SkeletonTrackingProblem))
+            {
+                _text.Append(": ").Append(Vio.SkeletonTrackingProblem);
+                return;
+            }
+            _text.Append("  ").Append(_skeleton.ResultsPerSecond.ToString("0.0")).Append(" results/s")
+                .Append("  latency ").Append(_skeleton.LatencyMs.ToString("0")).Append(" ms");
+            if (_skeleton.Stalled) _text.Append("  STALLED - camera not answering");
+            ARML.SkeletonTracking.TrackedSkeleton person = _skeleton.Person;
+            if (!person.Tracked)
+            {
+                _text.Append(sep).Append("person: -");
+                return;
+            }
+            int visible = 0;
+            foreach (bool v in person.Visible) visible += v ? 1 : 0;
+            _text.Append(sep).Append("person: ").Append(visible).Append("/17 joints");
+            foreach (ARML.SkeletonTracking.SkeletonMovement movement in
+                Enum.GetValues(typeof(ARML.SkeletonTracking.SkeletonMovement)))
+            {
+                if (_skeleton.IsMoving(movement)) _text.Append("  ").Append(movement);
+            }
+            _text.Append("  leg lifts ").Append(_skeleton.LegLifts);
+        }
+
+        // The 2D skeleton over the camera image (F2), straight from the image positions: shows what the network sees,
+        // independent of the 3D placement
+        private void DrawSkeletonOverImage()
+        {
+            if (_skeleton == null || !showCameraView || _cameraTexture == null || !_skeleton.Person.Tracked) return;
+            ARML.SkeletonTracking.TrackedSkeleton person = _skeleton.Person;
+            int[,] bones = ARML.SkeletonTracking.SkeletonVisualizer.Bones;
+            for (int i = 0; i < bones.GetLength(0); i++)
+            {
+                int a = bones[i, 0], b = bones[i, 1];
+                if (!person.Visible[a] || !person.Visible[b]) continue;
+                DrawGuiLine(ImageToGui(person.ImagePositions[a]), ImageToGui(person.ImagePositions[b]),
+                    new Color(0.2f, 0.9f, 1f), 4f);
+            }
+            for (int i = 0; i < person.Visible.Length; i++)
+            {
+                if (!person.Visible[i]) continue;
+                Vector2 p = ImageToGui(person.ImagePositions[i]);
+                Color previous = GUI.color;
+                GUI.color = new Color(1f, 0.2f, 0.2f);
+                GUI.DrawTexture(new Rect(p.x - 5f, p.y - 5f, 10f, 10f), Texture2D.whiteTexture);
+                GUI.color = previous;
+            }
+        }
+
+        private Vector2 ImageToGui(Vector2 normalized)
+        {
+            return new Vector2(
+                Screen.width * (0.5f + (normalized.x - 0.5f) * _imageScreenFraction.x),
+                Screen.height * (0.5f + (normalized.y - 0.5f) * _imageScreenFraction.y));
+        }
+
+        private static void DrawGuiLine(Vector2 a, Vector2 b, Color color, float width)
+        {
+            Vector2 d = b - a;
+            if (d.sqrMagnitude < 1f) return;
+            Matrix4x4 saved = GUI.matrix;
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, a);
+            GUI.DrawTexture(new Rect(a.x, a.y - width * 0.5f, d.magnitude, width), Texture2D.whiteTexture);
+            GUI.matrix = saved;
+            GUI.color = previous;
         }
 
         private void AppendHand(TrackedHandPose hand, string sep)
@@ -415,6 +500,7 @@ namespace ARML.HandTracking
 
         private void OnGUI()
         {
+            DrawSkeletonOverImage();
             if (!visible) return;
             if (_style == null)
             {
