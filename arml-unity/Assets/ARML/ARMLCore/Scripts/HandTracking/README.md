@@ -73,6 +73,7 @@ its left/right label. Two modes (`HandGrabber.settings.mode`):
   ended with the thumbs up and 7 hand losses of 0.1-1.3 s were carried through; in HoldGesture mode the same losses
   dropped the object.
 
+F11 switches the mode while running (a held object is dropped first); the debug overlay shows the current mode.
 Launch options for builds: `-handGrabMode hold|release`, `-handGrabGestures Peace`, `-handReleaseGestures ThumbsUp`
 (also selects `release`), `-handGrabRelease N`, `-handGrabHold seconds` (see `HandTrackingCommandLine`).
 

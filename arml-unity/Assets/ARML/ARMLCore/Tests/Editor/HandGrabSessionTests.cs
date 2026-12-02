@@ -65,6 +65,27 @@ namespace ARML.Tests.Interaction
         }
 
         [Test]
+        public void ToggleMode_SwitchesBetweenHoldAndRelease()
+        {
+            var settings = new HandGrabSettings();
+            settings.ToggleMode();
+            Assert.That(settings.mode, Is.EqualTo(HandGrabMode.GrabAndRelease));
+            Assert.That(settings.UsesReleaseGestures, Is.True);
+            settings.ToggleMode();
+            Assert.That(settings.mode, Is.EqualTo(HandGrabMode.HoldGesture));
+        }
+
+        [Test]
+        public void ToggleMode_WithoutReleaseGestures_UsesThumbsUp()
+        {
+            // a scene without release gestures would otherwise toggle into a release mode that never releases
+            var settings = new HandGrabSettings { releaseGestures = new List<HandGesture>() };
+            settings.ToggleMode();
+            Assert.That(settings.UsesReleaseGestures, Is.True);
+            Assert.That(settings.IsReleaseGesture(HandGesture.ThumbsUp), Is.True);
+        }
+
+        [Test]
         public void ReleaseGestureMode_OtherGestures_KeepFollowing()
         {
             var s = Started(PeaceThumbsUp(), HandGesture.Peace);

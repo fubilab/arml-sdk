@@ -69,7 +69,9 @@ in sai-unity.
 `ARML/Skeleton Tracking/Create Example Scene` (or `-executeMethod ARMLCore.Editor.SkeletonTrackingExample.CreateScene`)
 creates `Assets/ARML/Examples/SkeletonTracking/Scenes/SkeletonTrackingExample.unity` from the hand tracking example:
 skeleton enabled and on at start, a sphere following the right wrist, and test keys F7 hands, F8 skeleton, F9 both,
-F10 none (launch option `-trackingMode skeleton|hands|both|none`). `SkeletonTrackingExample.BuildPlayer` builds it
+F10 none (launch option `-trackingMode skeleton|hands|both|none`). `ARML/Hand Tracking/Enable Tracker Switching In Example Scene` adds the same keys to the hand tracking example,
+starting with hands (`HandTrackingExample.AddTrackerSwitching`).
+`SkeletonTrackingExample.BuildPlayer` builds it
 like the hand example. EditMode tests: `SkeletonFrameTests`, `TrackingSwitchesTests`, `SkeletonMovementDetectorTests`,
 `RgbCameraPlacementTests`, `TrackingSectionTests`.
 

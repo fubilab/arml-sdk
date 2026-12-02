@@ -38,33 +38,7 @@ namespace ARMLCore.Editor
             }
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
 
-            Vio vio = Object.FindFirstObjectByType<Vio>();
-            HandTracker hands = Object.FindFirstObjectByType<HandTracker>();
-            if (vio == null || hands == null) throw new InvalidOperationException("The hand tracking example has no Vio or HandTracker");
-            vio.EnableSkeletonTracking = true;
-            vio.HandTrackingOnAtStart = false;
-            vio.SkeletonTrackingOnAtStart = true;
-            EditorUtility.SetDirty(vio);
-
-            GameObject host = hands.gameObject;
-            SkeletonTracker skeleton = host.GetComponent<SkeletonTracker>();
-            if (skeleton == null) skeleton = host.AddComponent<SkeletonTracker>();
-            skeleton.poseProvider = hands.poseProvider;
-            skeleton.cameraTransform = hands.cameraTransform;
-            if (host.GetComponent<SkeletonVisualizer>() == null) host.AddComponent<SkeletonVisualizer>().tracker = skeleton;
-            if (host.GetComponent<TrackingModeKeys>() == null) host.AddComponent<TrackingModeKeys>();
-            // projection background: white for the skeleton, black while hands run (the shadow of the hand on a light
-            // projection makes hands hard to track). The overlay's F4 key switches to fixed colours.
-            HandTrackingDebugOverlay overlay = Object.FindFirstObjectByType<HandTrackingDebugOverlay>();
-            if (overlay != null)
-            {
-                overlay.background = ProjectionBackground.White;
-                overlay.backgroundFollowsTrackers = true;
-                overlay.handsBackground = ProjectionBackground.Black;
-                overlay.skeletonBackground = ProjectionBackground.White;
-                EditorUtility.SetDirty(overlay);
-            }
-            EditorUtility.SetDirty(host);
+            SkeletonTracker skeleton = HandTrackingExample.AddTrackerSwitching(handsOnAtStart: false);
 
             GameObject follower = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             follower.name = "Right wrist follower";

@@ -88,6 +88,16 @@ namespace ARML.Interaction
             return false;
         }
 
+        /// <summary>Switches HoldGesture <-> GrabAndRelease (ThumbsUp releases when no release gesture is set)</summary>
+        public void ToggleMode()
+        {
+            mode = mode == HandGrabMode.HoldGesture ? HandGrabMode.GrabAndRelease : HandGrabMode.HoldGesture;
+            if (mode == HandGrabMode.GrabAndRelease && (releaseGestures == null || releaseGestures.Count == 0))
+            {
+                releaseGestures = new List<HandGesture> { HandGesture.ThumbsUp };
+            }
+        }
+
         public bool IsReleaseGesture(HandGesture gesture)
         {
             return UsesReleaseGestures && releaseGestures.Contains(gesture);

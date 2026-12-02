@@ -120,6 +120,7 @@ namespace ARML.HandTracking
 
         private HandSkeletonVisualizer _visualizer;
         private ARML.SkeletonTracking.SkeletonTracker _skeleton;
+        private ARML.Interaction.HandGrabber _grabber;
         // part of the screen covered by the camera image (Fill crops it: > 1), for drawing the 2D skeleton over it
         private Vector2 _imageScreenFraction = Vector2.one;
         private ProjectionBackground _appliedBackground = (ProjectionBackground)(-1);
@@ -131,6 +132,7 @@ namespace ARML.HandTracking
         {
             _visualizer = FindFirstObjectByType<HandSkeletonVisualizer>();
             _skeleton = FindFirstObjectByType<ARML.SkeletonTracking.SkeletonTracker>();
+            _grabber = FindFirstObjectByType<ARML.Interaction.HandGrabber>();
             if (tracker == null) tracker = FindFirstObjectByType<HandTracker>();
             if (tracker != null && !string.IsNullOrEmpty(csvPath))
             {
@@ -417,6 +419,12 @@ namespace ARML.HandTracking
             {
                 _text.Append(sep).Append("keys: F1 text, F2 camera image, F3 hand visual, F4 background, F5 hand mask, F6 pose tracking, Esc quit");
                 if (_skeleton != null) _text.Append(sep).Append("trackers: F7 hands, F8 skeleton, F9 both, F10 none");
+            }
+            if (_grabber != null)
+            {
+                _text.Append(sep).Append("grab: ").Append(_grabber.settings.mode == ARML.Interaction.HandGrabMode.HoldGesture
+                    ? "hold the gesture" : "grab and release (" + string.Join(",", _grabber.settings.releaseGestures) + " releases)");
+                if (multiline && _grabber.modeKey != KeyCode.None) _text.Append(", ").Append(_grabber.modeKey).Append(" switches");
             }
             _text.Append(sep).Append("camera ").Append(tracker.DeviceTemperature.ToString("0")).Append(" C");
             if (tracker.ThrottleLevel > 0) _text.Append("  SLOWED DOWN (level ").Append(tracker.ThrottleLevel).Append(")");

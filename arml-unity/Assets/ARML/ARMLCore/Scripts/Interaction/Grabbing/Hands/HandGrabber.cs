@@ -19,6 +19,9 @@ namespace ARML.Interaction
 
         public HandGrabSettings settings = new HandGrabSettings();
 
+        [Tooltip("Test key: switches the grab mode (hold the grab gesture / grab and release). Drops a held object.")]
+        public KeyCode modeKey = KeyCode.F11;
+
         [Tooltip("Which point of the hand aims for a gesture. Default: Pinch aims with the pinch point, other gestures " +
             "with the palm center.")]
         public List<GrabPointOverride> grabPointOverrides = new List<GrabPointOverride>();
@@ -60,6 +63,20 @@ namespace ARML.Interaction
                 ", release after " + settings.releaseConfirmResults + " results, hold " + settings.holdOnLossSeconds + " s");
         }
 
+        /// <summary>Switches HoldGesture <-> GrabAndRelease. A held object is dropped first, so it is never carried
+        /// under rules it was not grabbed with.</summary>
+        public void ToggleMode()
+        {
+            if (Held != null)
+            {
+                Log("released: grab mode changed");
+                ReleaseHeld();
+            }
+            settings.ToggleMode();
+            Log("mode " + settings.mode + (settings.UsesReleaseGestures
+                ? ", release gestures: " + string.Join(",", settings.releaseGestures) : ""));
+        }
+
         // Grab events only (not per frame), for testing on the device through Player.log
         private static void Log(string message)
         {
@@ -68,6 +85,8 @@ namespace ARML.Interaction
 
         private void Update()
         {
+            if (modeKey != KeyCode.None && Input.GetKeyDown(modeKey)) ToggleMode();
+
             HandTracker t = tracker != null ? tracker : HandTracker.Instance;
             if (t == null || t.CameraObject == null || !t.TryGetRgbCameraPosition(out Vector3 origin)) return;
             Quaternion cameraRotation = t.CameraObject.rotation;
